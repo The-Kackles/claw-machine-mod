@@ -52,22 +52,19 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         Direction facing = be.facing();
         BlockPos master = be.getBlockPos();
         boolean mini = be.isMini();
-        Vec3 c = ClawLayout.center(master, facing, mini);
+        Vec3 c = ClawLayout.footprintCenter(master, facing);
         int light = LightTexture.pack(Math.max(LightTexture.block(packedLight), 12), LightTexture.sky(packedLight));
         ClawMachineBlockEntity.ClientView v = be.view;
         ClawTheme theme = ClawTheme.get(v.theme >= 0 ? v.theme : (be.isAdmin() ? ClawTheme.ADMIN_DEFAULT : ClawTheme.NORMAL_DEFAULT));
         // Far away, round parts use fewer faces; nobody can tell from across the room.
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        // A mini machine looks like a full one twice as far away.
-        double dist2 = cam.distanceToSqr(c.x, c.y + 1, c.z) / (mini ? 0.25 : 1);
+        double dist2 = cam.distanceToSqr(c.x, c.y + 1, c.z);
         int lod = dist2 < 12 * 12 ? 0 : (dist2 < 28 * 28 ? 1 : 2);
         float time = be.getLevel() == null ? 0 : (be.getLevel().getGameTime() % 24000L) + partialTick;
 
         pose.pushPose();
         pose.translate(c.x - master.getX(), 0, c.z - master.getZ());
         pose.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
-        float s = ClawLayout.scale(mini);
-        if (s != 1) pose.scale(s, s, s);
         pose.translate(-1, 0, -1);
 
         float x = Mth.lerp(partialTick, v.px, v.x);
@@ -81,21 +78,27 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
         VertexConsumer solid = buffers.getBuffer(RenderType.entitySolid(WHITE_TEX));
         Draw d = new Draw(pose, solid, light, packedOverlay, lod);
-        drawCabinet(d, theme, flap, stickX, stickZ);
-        drawPlayField(d, theme);
-        drawTop(d, theme, time, mini);
+        // The mini machine is the front half of the full one: its cabinet is drawn with everything
+        // behind z = 1.4 pressed into z = 1..1.4. The capsules and claw are drawn as they are.
+        d.squash = mini;
+        drawCabinet(d, theme, flap, stickX, stickZ, mini);
+        drawPlayField(d, theme, mini);
+        drawTop(d, theme, time);
+        d.squash = false;
         drawCapsules(d, v, master, partialTick, x + sx, y, z + sz);
-        drawClaw(d, theme, x, y, z, grip, sx, sz);
+        drawClaw(d, theme, x, y, z, grip, sx, sz, mini);
 
         VertexConsumer glass = buffers.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        drawGlass(new Draw(pose, glass, light, packedOverlay, lod), mini);
+        Draw g = new Draw(pose, glass, light, packedOverlay, lod);
+        g.squash = mini;
+        drawGlass(g);
 
         pose.popPose();
     }
 
     // ---- cabinet ---------------------------------------------------------------
 
-    private static void drawCabinet(Draw d, ClawTheme t, float flap, float stickX, float stickZ) {
+    private static void drawCabinet(Draw d, ClawTheme t, float flap, float stickX, float stickZ, boolean mini) {
         float top = 0.72f;
         float cx1 = ClawLayout.CHUTE_X1, cz0 = ClawLayout.CHUTE_Z0, sb = ClawLayout.SHAFT_BOTTOM_Y;
         // Lower body, built around the open prize-chute shaft in the front-left corner.
@@ -117,17 +120,24 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         }
 
         // Side decals: a rounded pastel panel with a row of capsules on each side.
+        boolean squash = d.squash;
+        d.squash = false;
+        float dz0 = mini ? 1.13f : 0.25f, dz1 = mini ? 1.87f : 1.75f;
+        int discs = mini ? 2 : 4;
+        float discStep = mini ? 0.3f : 0.33f, disc0 = mini ? 1.35f : 0.5f;
         for (int side = 0; side < 2; side++) {
             float sx = side == 0 ? -0.004f : 2.004f, o = side == 0 ? -0.004f : 0.004f;
-            d.sideBox(sx, 0.27f, 0.25f, 0.62f, 1.75f, o, t.trim2());
-            d.sideBox(sx + o * 0.5f, 0.3f, 0.22f, 0.59f, 1.78f, o, t.trim2());
-            d.sideBox(sx + o, 0.3f, 0.28f, 0.59f, 1.72f, o, 0xFFFFFFFF);
-            for (int k = 0; k < 4; k++) {
-                float cz = 0.5f + k * 0.33f;
+            d.sideBox(sx, 0.27f, dz0, 0.62f, dz1, o, t.trim2());
+            d.sideBox(sx + o * 0.5f, 0.3f, dz0 - 0.03f, 0.59f, dz1 + 0.03f, o, t.trim2());
+            d.sideBox(sx + o, 0.3f, dz0 + 0.03f, 0.59f, dz1 - 0.03f, o, 0xFFFFFFFF);
+            for (int k = 0; k < discs; k++) {
+                float cz = disc0 + k * discStep;
                 int col = k % 2 == 0 ? t.trim1() : t.accent();
                 d.sideDisc(sx + o * 2, 0.47f, cz, 0.085f, o, col, CAPSULE_BOTTOM);
             }
         }
+
+        d.squash = squash;
 
         // Pastel stripes around the body.
         stripe(d, 0.12f, 0.17f, t.trim1());
@@ -136,12 +146,14 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         // Prize door: framed opening with a flap that swings out when a capsule drops.
         d.box(0.1f, 0.24f, 1.995f, 0.6f, 0.6f, 2.01f, t.trim2());
         d.box(0.13f, 0.27f, 2.0f, 0.57f, 0.57f, 2.014f, DARK);
+        d.squash = false;
         d.pose.pushPose();
         d.pose.translate(0, 0.56f, 2.014f);
         d.pose.mulPose(Axis.XP.rotationDegrees(-Mth.sin(Mth.clamp(flap, 0, 1) * Mth.PI) * 65f));
         d.box(0.14f, -0.24f, -0.004f, 0.56f, 0f, 0.006f, t.edge());
         d.box(0.3f, -0.2f, 0.006f, 0.4f, -0.17f, 0.014f, t.trim1());
         d.pose.popPose();
+        d.squash = squash;
 
         // Control panel with a sloped top.
         float px0 = 0.66f, px1 = 1.94f, pz0 = 2.0f, pz1 = 2.2f;
@@ -153,6 +165,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         // Joystick (leans the way the claw is going), drop button, small button.
         float jx = 0.98f, jz = 2.1f, jy = panelY(jz);
         d.cylinder(jx, jy - 0.005f, jy + 0.012f, jz, 0.05f, 10, DARK);
+        d.squash = false;
         d.pose.pushPose();
         d.pose.translate(jx, jy, jz);
         d.pose.mulPose(Axis.ZP.rotationDegrees(-stickX * 18f));
@@ -160,6 +173,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         d.cylinder(0, 0, 0.13f, 0, 0.012f, 8, STEEL);
         d.sphere(0, 0.15f, 0, 0.042f, t.accent(), t.accent(), null);
         d.pose.popPose();
+        d.squash = squash;
         float bz = 2.09f;
         d.cylinder(1.46f, panelY(bz) - 0.005f, panelY(bz) + 0.025f, bz, 0.065f, 14, t.edge());
         d.cylinder(1.46f, panelY(bz), panelY(bz) + 0.045f, bz, 0.052f, 14, t.accent());
@@ -197,14 +211,17 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- play field --------------------------------------------------------------
 
-    private static void drawPlayField(Draw d, ClawTheme t) {
+    private static void drawPlayField(Draw d, ClawTheme t, boolean mini) {
         float fy = ClawLayout.FLOOR_Y, cx1 = ClawLayout.CHUTE_X1, cz0 = ClawLayout.CHUTE_Z0;
-        // Checkered floor around the chute.
+        // Checkered floor around the chute (drawn true to size; the mini only has the front rows).
+        boolean squash = d.squash;
+        d.squash = false;
         int n = 8;
         float cell = 2f / n;
         for (int i = 0; i < n; i++) {
             for (int k = 0; k < n; k++) {
                 float x0 = i * cell, z0 = k * cell, x1 = x0 + cell, z1 = z0 + cell;
+                if (mini && z0 < 1) continue;
                 int col = ((i + k) & 1) == 0 ? t.floorA() : t.floorB();
                 if (x0 < cx1 && z1 > cz0) {
                     // cell touches the chute: draw only the parts outside the hole
@@ -215,6 +232,8 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
                 }
             }
         }
+
+        d.squash = squash;
 
         // Back wall: a pastel panel with soft polka dots.
         float bw = ClawLayout.WALL_MIN - 0.012f;
@@ -246,27 +265,13 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- top cabinet ----------------------------------------------------------------
 
-    private static void drawTop(Draw d, ClawTheme t, float time, boolean mini) {
-        if (mini) {
-            // The mini machine sits below eye level, so like a desktop crane game it has a glass roof
-            // inside a frame: the player looks down through it at the claw.
-            float w = 0.1f;
-            d.box(0, 1.765f, 0, 2, 2.0f, w, t.body());
-            d.box(0, 1.765f, 2 - w, 2, 2.0f, 2, t.body());
-            d.box(0, 1.765f, w, w, 2.0f, 2 - w, t.body());
-            d.box(2 - w, 1.765f, w, 2, 2.0f, 2 - w, t.body());
-            d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 0.11f, t.trimDark());
-            d.box(-0.012f, 1.97f, 1.89f, 2.012f, 1.985f, 2.012f, t.trimDark());
-            d.box(-0.012f, 1.97f, 0.11f, 0.11f, 1.985f, 1.89f, t.trimDark());
-            d.box(1.89f, 1.97f, 0.11f, 2.012f, 1.985f, 1.89f, t.trimDark());
-        } else {
-            d.box(0, 1.78f, 0, 2, 1.97f, 2, t.body());
-            d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trimDark());
-            d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, t.body());
-            d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, t.edge());
-            // Ceiling with a light strip front and back.
-            d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, t.edge());
-        }
+    private static void drawTop(Draw d, ClawTheme t, float time) {
+        d.box(0, 1.78f, 0, 2, 1.97f, 2, t.body());
+        d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trimDark());
+        d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, t.body());
+        d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, t.edge());
+        // Ceiling with a light strip front and back.
+        d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, t.edge());
         d.lit(true);
         d.box(0.12f, 1.752f, 1.84f, 1.88f, 1.762f, 1.9f, 0xFFFFFFF4);
         d.box(0.12f, 1.752f, 0.1f, 1.88f, 1.762f, 0.16f, 0xFFFFFFF4);
@@ -322,12 +327,12 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- gantry and claw --------------------------------------------------------------
 
-    private static void drawClaw(Draw d, ClawTheme t, float x, float y, float z, float grip, float sx, float sz) {
-        float railY0 = 1.68f, railY1 = 1.72f;
+    private static void drawClaw(Draw d, ClawTheme t, float x, float y, float z, float grip, float sx, float sz, boolean mini) {
+        float railY0 = 1.68f, railY1 = 1.72f, rz = mini ? 1.03f : 0.08f;
         // Rails along the sides, cross bar riding on them, carriage riding on the cross bar.
-        d.box(0.07f, railY0, 0.08f, 0.12f, railY1, 1.92f, METAL);
-        d.box(1.88f, railY0, 0.08f, 1.93f, railY1, 1.92f, METAL);
-        d.box(0.07f, railY0 + 0.04f, 0.08f, 0.12f, railY1 + 0.04f, 0.12f, STEEL);
+        d.box(0.07f, railY0, rz, 0.12f, railY1, 1.92f, METAL);
+        d.box(1.88f, railY0, rz, 1.93f, railY1, 1.92f, METAL);
+        d.box(0.07f, railY0 + 0.04f, rz, 0.12f, railY1 + 0.04f, rz + 0.04f, STEEL);
         d.box(0.07f, railY0 - 0.02f, z - 0.05f, 0.13f, railY1 + 0.01f, z + 0.05f, t.trim2());
         d.box(1.87f, railY0 - 0.02f, z - 0.05f, 1.93f, railY1 + 0.01f, z + 0.05f, t.trim2());
         d.box(0.12f, railY0 - 0.015f, z - 0.025f, 1.88f, railY1 - 0.015f, z + 0.025f, METAL);
@@ -370,8 +375,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         }
     }
 
-    private static void drawGlass(Draw d, boolean mini) {
-        if (mini) d.box(0.1f, 1.975f, 0.1f, 1.9f, 1.981f, 1.9f, GLASS);
+    private static void drawGlass(Draw d) {
         float y0 = ClawLayout.FLOOR_Y, y1 = 1.76f, t = 0.006f;
         d.box(0.08f, y0, 1.98f, 1.92f, y1, 1.98f + t, GLASS);   // front
         d.box(0.08f, y0, 0.014f, 1.92f, y1, 0.014f + t, GLASS); // back
@@ -397,9 +401,8 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     @Override
     public AABB getRenderBoundingBox(ClawMachineBlockEntity be) {
-        boolean mini = be.isMini();
-        Vec3 c = ClawLayout.center(be.getBlockPos(), be.facing(), mini);
-        double h = mini ? 0.75 : 1.5;
+        Vec3 c = ClawLayout.footprintCenter(be.getBlockPos(), be.facing());
+        double h = 1.5;
         return new AABB(c.x - h, c.y, c.z - h, c.x + h, c.y + h * 1.47, c.z + h);
     }
 
@@ -411,6 +414,9 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         final float[] scratch = new float[6];
         final float[] corners = new float[12];
         int light;
+        /** Presses z = 0..1.4 into z = 1..1.4, for the mini machine's cabinet. */
+        boolean squash;
+        static final float SQUASH_Z = 1.4f;
 
         Draw(PoseStack pose, VertexConsumer vc, int light, int overlay, int lod) {
             this.lod = lod;
@@ -544,6 +550,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         }
 
         void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz, int argb) {
+            if (squash && z < SQUASH_Z) z = 1 + z * ((SQUASH_Z - 1) / SQUASH_Z);
             vc.addVertex(pose.last(), x, y, z).setColor(argb).setUv(u, v).setOverlay(overlay).setLight(light)
                     .setNormal(pose.last(), nx, ny, nz);
         }
@@ -553,6 +560,8 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
          * normals follow the turn so the shading stays right. Uses a unit mesh built once per detail level.
          */
         void sphere(float cx, float cy, float cz, float r, int topColor, int bottomColor, Quaternionf rot) {
+            boolean wasSquash = squash;
+            squash = false;
             pose.pushPose();
             pose.translate(cx, cy, cz);
             if (rot != null) pose.mulPose(rot);
@@ -570,6 +579,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
                         v[o + 12], v[o + 13], v[o + 14], color);
             }
             pose.popPose();
+            squash = wasSquash;
         }
     }
 

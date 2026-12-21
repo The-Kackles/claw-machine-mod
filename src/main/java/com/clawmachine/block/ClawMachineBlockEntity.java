@@ -111,6 +111,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                 case 4 -> phase == Phase.MOVING ? (timer + 19) / 20 : -1;
                 case 5 -> isAdmin() ? 1 : 0;
                 case 6 -> getTheme();
+                case 7 -> capacity();
                 default -> 0;
             };
         }
@@ -124,7 +125,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
 
         @Override
         public int getCount() {
-            return 7;
+            return 8;
         }
     };
 
@@ -143,12 +144,17 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     }
 
     public Vec3 local(double x, double y, double z) {
-        return ClawLayout.localToWorld(worldPosition, facing(), isMini(), x, y, z);
+        return ClawLayout.localToWorld(worldPosition, facing(), x, y, z);
     }
 
-    /** The single-block mini machine: same game, drawn and placed at half the size. */
+    /** The 2x2x1 mini machine: the front half of the full machine, with the back glass at z = 1. */
     public boolean isMini() {
         return getBlockState().getBlock() instanceof ClawMachineBlock b && b.isMini();
+    }
+
+    /** Prize slots this machine uses: all 54, or one page of 27 for the mini. */
+    public int capacity() {
+        return ClawLayout.capacity(isMini());
     }
 
     public boolean isAdmin() {
@@ -211,7 +217,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     }
 
     private boolean hasPrizes() {
-        for (int i = 0; i < N; i++) if (!prizes.getItem(i).isEmpty()) return true;
+        for (int i = 0; i < capacity(); i++) if (!prizes.getItem(i).isEmpty()) return true;
         return false;
     }
 
@@ -254,12 +260,12 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
      */
     private void standAtControls(ServerPlayer p) {
         if (!(level instanceof ServerLevel sl)) return;
-        // In front of the controls; the mini machine is half as deep, so its spot is closer in.
-        Vec3 feet = isMini() ? local(1.0, 0, 3.4) : local(1.0, 0, 2.95);
+        // In front of the controls (both sizes share the same front).
+        Vec3 feet = local(1.0, 0, 2.95);
         if (p.position().distanceToSqr(feet) > 16) return;
         if (!sl.noCollision(p, p.getDimensions(p.getPose()).makeBoundingBox(feet))) return;
         Vec3 eye = feet.add(0, p.getEyeHeight(), 0);
-        Vec3 look = local(1.0, 1.05, 1.05).subtract(eye);
+        Vec3 look = local(1.0, 1.05, isMini() ? 1.5 : 1.05).subtract(eye);
         float yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
         float pitch = (float) Math.toDegrees(-Math.atan2(look.y, Math.hypot(look.x, look.z)));
         p.stopRiding();
@@ -334,6 +340,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     }
 
     public void serverTick() {
+        physics.backZ = ClawLayout.backZ(isMini());
         if (level == null) return;
         if (player != null && sessionPlayer() == null) endSession();
         if (clackCooldown > 0) clackCooldown--;
@@ -365,9 +372,10 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                     clawX += velX;
                     clawZ += velZ;
                     if (clawX < ClawLayout.MIN_XZ || clawX > ClawLayout.MAX_XZ) velX = 0;
-                    if (clawZ < ClawLayout.MIN_XZ || clawZ > ClawLayout.MAX_XZ) velZ = 0;
+                    float minZ = ClawLayout.minClawZ(isMini());
+                    if (clawZ < minZ || clawZ > ClawLayout.MAX_XZ) velZ = 0;
                     clawX = clampXZ(clawX);
-                    clawZ = clampXZ(clawZ);
+                    clawZ = Math.max(minZ, Math.min(ClawLayout.MAX_XZ, clawZ));
                 }
                 if (timer % 20 == 0) dirty = true;
             }
@@ -463,7 +471,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         if (level == null) return;
         prizesChanged = false;
         for (int i = 0; i < N; i++) {
-            boolean has = !prizes.getItem(i).isEmpty();
+            boolean has = i < capacity() && !prizes.getItem(i).isEmpty();
             if (needsScatter) physics.present[i] = false;
             if (has && !physics.present[i]) {
                 physics.spawn(i, level.random);

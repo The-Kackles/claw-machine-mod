@@ -44,7 +44,7 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
     }
 
     private void turnPage(int d) {
-        menu.page = Math.floorMod(menu.page + d, ClawOwnerMenu.pages());
+        menu.page = Math.floorMod(menu.page + d, menu.pages());
     }
 
     private Component infiniteLabel() {
@@ -93,8 +93,10 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
         g.drawString(font, title, titleLabelX, titleLabelY, TEXT, false);
         g.drawString(font, Component.translatable("gui.clawmachine.capsules"), 8, 18, TEXT, false);
-        Component page = Component.literal((menu.page + 1) + "/" + ClawOwnerMenu.pages());
-        g.drawString(font, page, 149 - font.width(page) / 2, 17, TEXT, false);
+        if (menu.pages() > 1) {
+            Component page = Component.literal((menu.page + 1) + "/" + menu.pages());
+            g.drawString(font, page, 149 - font.width(page) / 2, 17, TEXT, false);
+        }
         g.drawString(font, Component.translatable("gui.clawmachine.price"), 6, 89, TEXT, false);
         g.drawString(font, Component.translatable("gui.clawmachine.win_chance", menu.getWinChance()), 34, 89, TEXT, false);
         g.drawString(font, Component.translatable("gui.clawmachine.theme"), 105, 89, TEXT, false);
@@ -107,6 +109,7 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         infiniteButton.visible = menu.isAdmin();
+        prevPage.visible = nextPage.visible = menu.pages() > 1;
         infiniteButton.setMessage(infiniteLabel());
         themeButton.setMessage(themeLabel());
         super.render(g, mouseX, mouseY, partialTick);

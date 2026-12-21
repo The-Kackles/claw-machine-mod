@@ -50,6 +50,8 @@ public final class CapsulePhysics {
     public final float[] x = new float[N], y = new float[N], z = new float[N];
     public final float[] vx = new float[N], vy = new float[N], vz = new float[N];
     public final boolean[] present = new boolean[N];
+    /** Inside face of the back glass. The slim machine is one block deep, so its back is at z = 1. */
+    public float backZ = ClawLayout.WALL_MIN;
     /** Index of the capsule held by the claw, or -1. */
     public int held = -1;
 
@@ -88,7 +90,7 @@ public final class CapsulePhysics {
         float px, pz;
         do {
             px = ClawLayout.WALL_MIN + R + rnd.nextFloat() * (ClawLayout.WALL_MAX - ClawLayout.WALL_MIN - 2 * R);
-            pz = ClawLayout.WALL_MIN + R + rnd.nextFloat() * (ClawLayout.WALL_MAX - ClawLayout.WALL_MIN - 2 * R);
+            pz = backZ + R + rnd.nextFloat() * (ClawLayout.WALL_MAX - backZ - 2 * R);
         } while (px < ClawLayout.CHUTE_X1 + R + 0.03f && pz > ClawLayout.CHUTE_Z0 - R - 0.03f);
         place(i, px, 1.2f + rnd.nextFloat() * 0.35f, pz);
         vx[i] = (rnd.nextFloat() - 0.5f) * 0.04f;
@@ -310,7 +312,7 @@ public final class CapsulePhysics {
         // glass walls and ceiling
         if (x[i] < ClawLayout.WALL_MIN + R) { x[i] = ClawLayout.WALL_MIN + R; impact = Math.max(impact, bounce(i, 1, 0, 0)); }
         if (x[i] > ClawLayout.WALL_MAX - R) { x[i] = ClawLayout.WALL_MAX - R; impact = Math.max(impact, bounce(i, -1, 0, 0)); }
-        if (z[i] < ClawLayout.WALL_MIN + R) { z[i] = ClawLayout.WALL_MIN + R; impact = Math.max(impact, bounce(i, 0, 0, 1)); }
+        if (z[i] < backZ + R) { z[i] = backZ + R; impact = Math.max(impact, bounce(i, 0, 0, 1)); }
         if (z[i] > ClawLayout.WALL_MAX - R) { z[i] = ClawLayout.WALL_MAX - R; impact = Math.max(impact, bounce(i, 0, 0, -1)); }
         if (y[i] > ClawLayout.CEILING_Y - R) { y[i] = ClawLayout.CEILING_Y - R; impact = Math.max(impact, bounce(i, 0, -1, 0)); }
         for (int s = 0; s < SOLIDS.length; s++) {

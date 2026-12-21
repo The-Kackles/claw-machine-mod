@@ -36,7 +36,7 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
     // client
     public ClawOwnerMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, null, new SimpleContainer(ClawLayout.PRIZE_SLOTS), new SimpleContainer(1),
-                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(7));
+                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(8));
         buf.readBlockPos();
     }
 
@@ -55,10 +55,17 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
         for (int i = 0; i < ClawLayout.PRIZE_SLOTS; i++) {
             int onPage = i % ClawLayout.PAGE_SIZE;
             int page = i / ClawLayout.PAGE_SIZE;
+            int slot = i;
             addSlot(new Slot(prizes, i, 8 + (onPage % COLUMNS) * 18, 28 + (onPage / COLUMNS) * 18) {
                 @Override
                 public boolean isActive() {
+                    if (slot >= capacity()) return false;
                     return ClawOwnerMenu.this.be != null || page == ClawOwnerMenu.this.page;
+                }
+
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return slot < capacity();
                 }
             });
         }
@@ -88,8 +95,14 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
     /** Shown page of prize slots. Client only; the server keeps every slot usable. */
     public int page;
 
-    public static int pages() {
-        return (ClawLayout.PRIZE_SLOTS + ClawLayout.PAGE_SIZE - 1) / ClawLayout.PAGE_SIZE;
+    public int pages() {
+        return Math.max(1, (capacity() + ClawLayout.PAGE_SIZE - 1) / ClawLayout.PAGE_SIZE);
+    }
+
+    /** Prize slots the machine uses: 54, or 27 for the mini machine. */
+    public int capacity() {
+        int c = data.get(7);
+        return c > 0 ? c : ClawLayout.PRIZE_SLOTS;
     }
 
     public int getTheme() {
@@ -150,7 +163,7 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
             if (!moveItemStackTo(stack, MACHINE_END, slots.size(), true)) return ItemStack.EMPTY;
         } else {
             // player inventory -> empty capsule slots (one stack per capsule)
-            if (!moveItemStackTo(stack, 0, ClawLayout.PRIZE_SLOTS, false)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(stack, 0, capacity(), false)) return ItemStack.EMPTY;
         }
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();

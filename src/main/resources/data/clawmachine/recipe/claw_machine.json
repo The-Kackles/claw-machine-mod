@@ -1,13 +1,11 @@
 {
   "type": "minecraft:crafting_shaped",
   "category": "misc",
-  "pattern": ["WGW", "GHG", "IRI"],
+  "pattern": ["GGG", "GIG", "WWW"],
   "key": {
-    "W": { "item": "minecraft:white_wool" },
     "G": { "tag": "c:glass_blocks" },
-    "H": { "item": "minecraft:hopper" },
     "I": { "tag": "c:ingots/iron" },
-    "R": { "tag": "c:dusts/redstone" }
+    "W": { "tag": "minecraft:wool" }
   },
   "result": { "id": "clawmachine:claw_machine", "count": 1 }
 }

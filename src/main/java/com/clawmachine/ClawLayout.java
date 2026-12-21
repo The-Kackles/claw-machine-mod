@@ -129,25 +129,33 @@ public final class ClawLayout {
         return pos.relative(right(facing), -(part & 1)).below((part >> 1) & 1).relative(facing.getOpposite(), -((part >> 2) & 1));
     }
 
-    /** Blocks per local unit: 1 for the full 2x2x2 machine, 0.5 for the 1x1x1 mini machine. */
-    public static float scale(boolean mini) {
-        return mini ? 0.5f : 1f;
+    // ---- mini machine ----------------------------------------------------------
+    //
+    // The mini machine is 2 wide, 2 high and 1 deep: the front half of the full machine. It uses the
+    // same local coordinates; its back glass simply sits at z = 1 instead of z = 0.
+
+    /** Inside face of the mini machine's back glass. */
+    public static final float MINI_BACK_Z = 1.02f;
+    /** Closest the claw can get to the mini machine's back glass. */
+    public static final float MINI_MIN_Z = 1.16f;
+    /** The mini machine holds one page of capsules: more would bury the claw. */
+    public static final int MINI_CAPACITY = PAGE_SIZE;
+
+    /** Number of blocks: 8 for the full machine, 4 (parts 0-3, the front row) for the mini. */
+    public static int parts(boolean mini) {
+        return mini ? 4 : 8;
     }
 
-    /** World position of the center of the machine's footprint, at the master's floor level. */
-    public static Vec3 center(BlockPos master, Direction facing, boolean mini) {
-        return mini ? new Vec3(master.getX() + 0.5, master.getY(), master.getZ() + 0.5) : footprintCenter(master, facing);
+    public static float backZ(boolean mini) {
+        return mini ? MINI_BACK_Z : WALL_MIN;
     }
 
-    /** Local machine coordinates (0..2 units) to world coordinates, for either machine size. */
-    public static Vec3 localToWorld(BlockPos master, Direction facing, boolean mini, double x, double y, double z) {
-        Vec3 c = center(master, facing, mini);
-        double s = scale(mini);
-        double a = Math.toRadians(-facing.toYRot());
-        double dx = (x - 1) * s, dz = (z - 1) * s;
-        double wx = dx * Math.cos(a) + dz * Math.sin(a);
-        double wz = -dx * Math.sin(a) + dz * Math.cos(a);
-        return new Vec3(c.x + wx, c.y + y * s, c.z + wz);
+    public static float minClawZ(boolean mini) {
+        return mini ? MINI_MIN_Z : MIN_XZ;
+    }
+
+    public static int capacity(boolean mini) {
+        return mini ? MINI_CAPACITY : PRIZE_SLOTS;
     }
 
     /** World position of the center of the machine's 2x2 footprint, at the master's floor level. */

@@ -53,7 +53,7 @@ public class ClawMachineBlock extends BaseEntityBlock {
 
     /**
      * {@code admin} machines have the Infinite option, so a prize can be won again and again.
-     * {@code mini} machines are a single block: the same game at half the size.
+     * {@code mini} machines are 2 wide, 2 high and 1 deep: the same game in half the space.
      */
     public ClawMachineBlock(Properties props, boolean admin, boolean mini) {
         super(props);
@@ -70,9 +70,9 @@ public class ClawMachineBlock extends BaseEntityBlock {
         return mini;
     }
 
-    /** Number of blocks the machine is made of: 8 for the full machine, 1 for the mini. */
+    /** Number of blocks the machine is made of: 8 for the full machine, 4 for the mini. */
     public int parts() {
-        return mini ? 1 : 8;
+        return ClawLayout.parts(mini);
     }
 
     @Override
