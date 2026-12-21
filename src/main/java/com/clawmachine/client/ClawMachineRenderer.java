@@ -51,19 +51,23 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
                        int packedLight, int packedOverlay) {
         Direction facing = be.facing();
         BlockPos master = be.getBlockPos();
-        Vec3 c = ClawLayout.footprintCenter(master, facing);
+        boolean mini = be.isMini();
+        Vec3 c = ClawLayout.center(master, facing, mini);
         int light = LightTexture.pack(Math.max(LightTexture.block(packedLight), 12), LightTexture.sky(packedLight));
         ClawMachineBlockEntity.ClientView v = be.view;
         ClawTheme theme = ClawTheme.get(v.theme >= 0 ? v.theme : (be.isAdmin() ? ClawTheme.ADMIN_DEFAULT : ClawTheme.NORMAL_DEFAULT));
         // Far away, round parts use fewer faces; nobody can tell from across the room.
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double dist2 = cam.distanceToSqr(c.x, c.y + 1, c.z);
+        // A mini machine looks like a full one twice as far away.
+        double dist2 = cam.distanceToSqr(c.x, c.y + 1, c.z) / (mini ? 0.25 : 1);
         int lod = dist2 < 12 * 12 ? 0 : (dist2 < 28 * 28 ? 1 : 2);
         float time = be.getLevel() == null ? 0 : (be.getLevel().getGameTime() % 24000L) + partialTick;
 
         pose.pushPose();
         pose.translate(c.x - master.getX(), 0, c.z - master.getZ());
         pose.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+        float s = ClawLayout.scale(mini);
+        if (s != 1) pose.scale(s, s, s);
         pose.translate(-1, 0, -1);
 
         float x = Mth.lerp(partialTick, v.px, v.x);
@@ -79,12 +83,12 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         Draw d = new Draw(pose, solid, light, packedOverlay, lod);
         drawCabinet(d, theme, flap, stickX, stickZ);
         drawPlayField(d, theme);
-        drawTop(d, theme, time);
+        drawTop(d, theme, time, mini);
         drawCapsules(d, v, master, partialTick, x + sx, y, z + sz);
         drawClaw(d, theme, x, y, z, grip, sx, sz);
 
         VertexConsumer glass = buffers.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        drawGlass(new Draw(pose, glass, light, packedOverlay, lod));
+        drawGlass(new Draw(pose, glass, light, packedOverlay, lod), mini);
 
         pose.popPose();
     }
@@ -242,13 +246,27 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- top cabinet ----------------------------------------------------------------
 
-    private static void drawTop(Draw d, ClawTheme t, float time) {
-        d.box(0, 1.78f, 0, 2, 1.97f, 2, t.body());
-        d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trimDark());
-        d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, t.body());
-        d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, t.edge());
-        // Ceiling with a light strip front and back.
-        d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, t.edge());
+    private static void drawTop(Draw d, ClawTheme t, float time, boolean mini) {
+        if (mini) {
+            // The mini machine sits below eye level, so like a desktop crane game it has a glass roof
+            // inside a frame: the player looks down through it at the claw.
+            float w = 0.1f;
+            d.box(0, 1.765f, 0, 2, 2.0f, w, t.body());
+            d.box(0, 1.765f, 2 - w, 2, 2.0f, 2, t.body());
+            d.box(0, 1.765f, w, w, 2.0f, 2 - w, t.body());
+            d.box(2 - w, 1.765f, w, 2, 2.0f, 2 - w, t.body());
+            d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 0.11f, t.trimDark());
+            d.box(-0.012f, 1.97f, 1.89f, 2.012f, 1.985f, 2.012f, t.trimDark());
+            d.box(-0.012f, 1.97f, 0.11f, 0.11f, 1.985f, 1.89f, t.trimDark());
+            d.box(1.89f, 1.97f, 0.11f, 2.012f, 1.985f, 1.89f, t.trimDark());
+        } else {
+            d.box(0, 1.78f, 0, 2, 1.97f, 2, t.body());
+            d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trimDark());
+            d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, t.body());
+            d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, t.edge());
+            // Ceiling with a light strip front and back.
+            d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, t.edge());
+        }
         d.lit(true);
         d.box(0.12f, 1.752f, 1.84f, 1.88f, 1.762f, 1.9f, 0xFFFFFFF4);
         d.box(0.12f, 1.752f, 0.1f, 1.88f, 1.762f, 0.16f, 0xFFFFFFF4);
@@ -352,7 +370,8 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         }
     }
 
-    private static void drawGlass(Draw d) {
+    private static void drawGlass(Draw d, boolean mini) {
+        if (mini) d.box(0.1f, 1.975f, 0.1f, 1.9f, 1.981f, 1.9f, GLASS);
         float y0 = ClawLayout.FLOOR_Y, y1 = 1.76f, t = 0.006f;
         d.box(0.08f, y0, 1.98f, 1.92f, y1, 1.98f + t, GLASS);   // front
         d.box(0.08f, y0, 0.014f, 1.92f, y1, 0.014f + t, GLASS); // back
@@ -378,8 +397,10 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     @Override
     public AABB getRenderBoundingBox(ClawMachineBlockEntity be) {
-        Vec3 c = ClawLayout.footprintCenter(be.getBlockPos(), be.facing());
-        return new AABB(c.x - 1.5, c.y, c.z - 1.5, c.x + 1.5, c.y + 2.2, c.z + 1.5);
+        boolean mini = be.isMini();
+        Vec3 c = ClawLayout.center(be.getBlockPos(), be.facing(), mini);
+        double h = mini ? 0.75 : 1.5;
+        return new AABB(c.x - h, c.y, c.z - h, c.x + h, c.y + h * 1.47, c.z + h);
     }
 
     /** Small helper that emits colored, lit quads. */

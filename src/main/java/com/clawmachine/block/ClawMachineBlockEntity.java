@@ -143,7 +143,12 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     }
 
     public Vec3 local(double x, double y, double z) {
-        return ClawLayout.localToWorld(worldPosition, facing(), x, y, z);
+        return ClawLayout.localToWorld(worldPosition, facing(), isMini(), x, y, z);
+    }
+
+    /** The single-block mini machine: same game, drawn and placed at half the size. */
+    public boolean isMini() {
+        return getBlockState().getBlock() instanceof ClawMachineBlock b && b.isMini();
     }
 
     public boolean isAdmin() {
@@ -249,7 +254,8 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
      */
     private void standAtControls(ServerPlayer p) {
         if (!(level instanceof ServerLevel sl)) return;
-        Vec3 feet = local(1.0, 0, 2.95);
+        // In front of the controls; the mini machine is half as deep, so its spot is closer in.
+        Vec3 feet = isMini() ? local(1.0, 0, 3.4) : local(1.0, 0, 2.95);
         if (p.position().distanceToSqr(feet) > 16) return;
         if (!sl.noCollision(p, p.getDimensions(p.getPose()).makeBoundingBox(feet))) return;
         Vec3 eye = feet.add(0, p.getEyeHeight(), 0);

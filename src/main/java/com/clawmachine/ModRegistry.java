@@ -40,14 +40,22 @@ public final class ModRegistry {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ClawMachineMod.MODID);
 
     public static final DeferredBlock<ClawMachineBlock> CLAW_MACHINE = BLOCKS.register("claw_machine",
-            () -> new ClawMachineBlock(machineProps(), false));
+            () -> new ClawMachineBlock(machineProps(), false, false));
     /** Same machine with the Infinite prizes option. Creative menu only: it has no recipe. */
     public static final DeferredBlock<ClawMachineBlock> ADMIN_CLAW_MACHINE = BLOCKS.register("admin_claw_machine",
-            () -> new ClawMachineBlock(machineProps(), true));
+            () -> new ClawMachineBlock(machineProps(), true, false));
+    /** Half-size machines: one block, same game. */
+    public static final DeferredBlock<ClawMachineBlock> MINI_CLAW_MACHINE = BLOCKS.register("mini_claw_machine",
+            () -> new ClawMachineBlock(machineProps(), false, true));
+    public static final DeferredBlock<ClawMachineBlock> MINI_ADMIN_CLAW_MACHINE = BLOCKS.register("mini_admin_claw_machine",
+            () -> new ClawMachineBlock(machineProps(), true, true));
 
     public static final DeferredItem<BlockItem> CLAW_MACHINE_ITEM = ITEMS.registerSimpleBlockItem("claw_machine", CLAW_MACHINE);
     public static final DeferredItem<BlockItem> ADMIN_CLAW_MACHINE_ITEM = ITEMS.registerSimpleBlockItem("admin_claw_machine",
             ADMIN_CLAW_MACHINE, new Item.Properties().rarity(net.minecraft.world.item.Rarity.EPIC));
+    public static final DeferredItem<BlockItem> MINI_CLAW_MACHINE_ITEM = ITEMS.registerSimpleBlockItem("mini_claw_machine", MINI_CLAW_MACHINE);
+    public static final DeferredItem<BlockItem> MINI_ADMIN_CLAW_MACHINE_ITEM = ITEMS.registerSimpleBlockItem("mini_admin_claw_machine",
+            MINI_ADMIN_CLAW_MACHINE, new Item.Properties().rarity(net.minecraft.world.item.Rarity.EPIC));
 
     private static BlockBehaviour.Properties machineProps() {
         return BlockBehaviour.Properties.of()
@@ -71,7 +79,8 @@ public final class ModRegistry {
     @SuppressWarnings("DataFlowIssue")
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ClawMachineBlockEntity>> CLAW_MACHINE_BE =
             BLOCK_ENTITIES.register("claw_machine",
-                    () -> BlockEntityType.Builder.of(ClawMachineBlockEntity::new, CLAW_MACHINE.get(), ADMIN_CLAW_MACHINE.get()).build(null));
+                    () -> BlockEntityType.Builder.of(ClawMachineBlockEntity::new, CLAW_MACHINE.get(), ADMIN_CLAW_MACHINE.get(),
+                            MINI_CLAW_MACHINE.get(), MINI_ADMIN_CLAW_MACHINE.get()).build(null));
 
     public static final DeferredHolder<MenuType<?>, MenuType<ClawOwnerMenu>> OWNER_MENU =
             MENUS.register("claw_owner", () -> IMenuTypeExtension.create(ClawOwnerMenu::new));
@@ -85,6 +94,8 @@ public final class ModRegistry {
                     .displayItems((params, out) -> {
                         out.accept(CLAW_MACHINE_ITEM.get());
                         out.accept(ADMIN_CLAW_MACHINE_ITEM.get());
+                        out.accept(MINI_CLAW_MACHINE_ITEM.get());
+                        out.accept(MINI_ADMIN_CLAW_MACHINE_ITEM.get());
                         out.accept(CAPSULE.get());
                     })
                     .build());

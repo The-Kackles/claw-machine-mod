@@ -37,26 +37,42 @@ import org.jetbrains.annotations.Nullable;
  */
 public class ClawMachineBlock extends BaseEntityBlock {
     public static final MapCodec<ClawMachineBlock> CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(
-            i -> i.group(propertiesCodec(), com.mojang.serialization.Codec.BOOL.optionalFieldOf("admin", false).forGetter(ClawMachineBlock::isAdmin))
+            i -> i.group(propertiesCodec(),
+                            com.mojang.serialization.Codec.BOOL.optionalFieldOf("admin", false).forGetter(ClawMachineBlock::isAdmin),
+                            com.mojang.serialization.Codec.BOOL.optionalFieldOf("mini", false).forGetter(ClawMachineBlock::isMini))
                     .apply(i, ClawMachineBlock::new));
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final IntegerProperty PART = IntegerProperty.create("part", 0, 7);
 
     private final boolean admin;
+    private final boolean mini;
 
     public ClawMachineBlock(Properties props) {
-        this(props, false);
+        this(props, false, false);
     }
 
-    /** {@code admin} machines have the Infinite option, so a prize can be won again and again. */
-    public ClawMachineBlock(Properties props, boolean admin) {
+    /**
+     * {@code admin} machines have the Infinite option, so a prize can be won again and again.
+     * {@code mini} machines are a single block: the same game at half the size.
+     */
+    public ClawMachineBlock(Properties props, boolean admin, boolean mini) {
         super(props);
         this.admin = admin;
+        this.mini = mini;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PART, 0));
     }
 
     public boolean isAdmin() {
         return admin;
+    }
+
+    public boolean isMini() {
+        return mini;
+    }
+
+    /** Number of blocks the machine is made of: 8 for the full machine, 1 for the mini. */
+    public int parts() {
+        return mini ? 1 : 8;
     }
 
     @Override
@@ -86,7 +102,7 @@ public class ClawMachineBlock extends BaseEntityBlock {
         Direction facing = ctx.getHorizontalDirection().getOpposite();
         Level level = ctx.getLevel();
         BlockPos pos = ctx.getClickedPos();
-        for (int p = 1; p < 8; p++) {
+        for (int p = 1; p < parts(); p++) {
             BlockPos q = ClawLayout.partPos(pos, facing, p);
             if (level.isOutsideBuildHeight(q) || !level.getBlockState(q).canBeReplaced(ctx)) return null;
         }
@@ -98,7 +114,7 @@ public class ClawMachineBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (level.isClientSide) return;
         Direction facing = state.getValue(FACING);
-        for (int p = 1; p < 8; p++) {
+        for (int p = 1; p < parts(); p++) {
             level.setBlock(ClawLayout.partPos(pos, facing, p), state.setValue(PART, p), Block.UPDATE_ALL);
         }
         if (placer instanceof Player player && level.getBlockEntity(pos) instanceof ClawMachineBlockEntity be) {
@@ -117,7 +133,7 @@ public class ClawMachineBlock extends BaseEntityBlock {
             // Take the rest of the machine with it (no extra drops).
             BlockPos master = masterPos(state, pos);
             Direction facing = state.getValue(FACING);
-            for (int p = 0; p < 8; p++) {
+            for (int p = 0; p < parts(); p++) {
                 BlockPos q = ClawLayout.partPos(master, facing, p);
                 if (!q.equals(pos) && level.getBlockState(q).is(this)) {
                     level.setBlock(q, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);

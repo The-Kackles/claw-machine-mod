@@ -129,6 +129,27 @@ public final class ClawLayout {
         return pos.relative(right(facing), -(part & 1)).below((part >> 1) & 1).relative(facing.getOpposite(), -((part >> 2) & 1));
     }
 
+    /** Blocks per local unit: 1 for the full 2x2x2 machine, 0.5 for the 1x1x1 mini machine. */
+    public static float scale(boolean mini) {
+        return mini ? 0.5f : 1f;
+    }
+
+    /** World position of the center of the machine's footprint, at the master's floor level. */
+    public static Vec3 center(BlockPos master, Direction facing, boolean mini) {
+        return mini ? new Vec3(master.getX() + 0.5, master.getY(), master.getZ() + 0.5) : footprintCenter(master, facing);
+    }
+
+    /** Local machine coordinates (0..2 units) to world coordinates, for either machine size. */
+    public static Vec3 localToWorld(BlockPos master, Direction facing, boolean mini, double x, double y, double z) {
+        Vec3 c = center(master, facing, mini);
+        double s = scale(mini);
+        double a = Math.toRadians(-facing.toYRot());
+        double dx = (x - 1) * s, dz = (z - 1) * s;
+        double wx = dx * Math.cos(a) + dz * Math.sin(a);
+        double wz = -dx * Math.sin(a) + dz * Math.cos(a);
+        return new Vec3(c.x + wx, c.y + y * s, c.z + wz);
+    }
+
     /** World position of the center of the machine's 2x2 footprint, at the master's floor level. */
     public static Vec3 footprintCenter(BlockPos master, Direction facing) {
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;

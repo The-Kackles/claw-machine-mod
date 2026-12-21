@@ -1,0 +1,31 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "clawmachine:block/cm_white",
+    "white": "clawmachine:block/cm_white",
+    "front": "clawmachine:block/cm_front_admin",
+    "top": "clawmachine:block/cm_top_admin",
+    "glass": "clawmachine:block/cm_glass"
+  },
+  "elements": [
+    {"from": [1, 0, 1], "to": [15, 6, 15], "faces": {
+      "north": {"uv": [0, 0, 16, 16], "texture": "#front"}, "south": {"uv": [0, 0, 16, 16], "texture": "#white"},
+      "east": {"uv": [0, 0, 16, 16], "texture": "#white"}, "west": {"uv": [0, 0, 16, 16], "texture": "#white"},
+      "up": {"uv": [0, 0, 16, 16], "texture": "#white"}, "down": {"uv": [0, 0, 16, 16], "texture": "#white"}}},
+    {"from": [1, 6, 1], "to": [15, 13, 15], "faces": {
+      "north": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "south": {"uv": [0, 0, 16, 16], "texture": "#glass"},
+      "east": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "west": {"uv": [0, 0, 16, 16], "texture": "#glass"}}},
+    {"from": [1, 13, 1], "to": [15, 16, 15], "faces": {
+      "north": {"uv": [0, 4, 16, 10], "texture": "#top"}, "south": {"uv": [0, 4, 16, 10], "texture": "#top"},
+      "east": {"uv": [0, 4, 16, 10], "texture": "#top"}, "west": {"uv": [0, 4, 16, 10], "texture": "#top"},
+      "up": {"uv": [0, 0, 16, 16], "texture": "#white"}, "down": {"uv": [0, 0, 16, 16], "texture": "#white"}}}
+  ],
+  "display": {
+    "gui": {"rotation": [30, 225, 0], "scale": [0.42, 0.42, 0.42]},
+    "fixed": {"scale": [0.33, 0.33, 0.33]},
+    "ground": {"scale": [0.2, 0.2, 0.2]},
+    "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.25, 0.25, 0.25]},
+    "firstperson_righthand": {"rotation": [0, 45, 0], "scale": [0.28, 0.28, 0.28]}
+  }
+}

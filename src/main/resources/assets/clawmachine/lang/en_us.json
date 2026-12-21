@@ -1,6 +1,8 @@
 {
   "block.clawmachine.claw_machine": "Claw Machine",
   "block.clawmachine.admin_claw_machine": "Admin Claw Machine",
+  "block.clawmachine.mini_claw_machine": "Mini Claw Machine",
+  "block.clawmachine.mini_admin_claw_machine": "Mini Admin Claw Machine",
   "item.clawmachine.capsule": "Prize Capsule",
   "item.clawmachine.capsule.mystery": "Mystery prize!",
   "item.clawmachine.capsule.hint": "Use to open",
