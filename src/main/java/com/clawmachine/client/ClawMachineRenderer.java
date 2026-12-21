@@ -235,17 +235,10 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
         d.squash = squash;
 
-        // Back wall: a pastel panel with soft polka dots.
+        // Back wall: a panel with the theme's art on it.
         float bw = ClawLayout.WALL_MIN - 0.012f;
         d.box(0.08f, fy, 0.02f, 1.92f, 1.76f, bw, t.back());
-        for (int r = 0; r < 4; r++) {
-            for (int k = 0; k < 7; k++) {
-                float dx = 0.2f + k * 0.26f + (r % 2) * 0.13f, dy = 0.95f + r * 0.2f;
-                if (dx > 1.85f) continue;
-                int col = (r + k) % 3 == 0 ? t.trim1() : ((r + k) % 3 == 1 ? t.trim2() : 0xFFFFFFFF);
-                d.cylinderZ(dx, dy, bw, bw + 0.004f, 0.03f, 12, col);
-            }
-        }
+        drawBackArt(d, t, bw, fy);
         d.box(0.08f, fy, bw, 1.92f, fy + 0.12f, bw + 0.004f, t.trim1());
 
         // Rim on top of the acrylic chute guard so it reads clearly.
@@ -260,6 +253,122 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         for (int i = 0; i < 4; i++) {
             float px = (i & 1) == 0 ? 0.04f : 1.96f, pz = (i & 2) == 0 ? 0.04f : 1.96f;
             d.cylinder(px, 0.72f, 1.78f, pz, 0.045f, 10, t.body());
+        }
+    }
+
+    /** The art on the back wall, drawn just in front of it ({@code z} = bw). */
+    private static void drawBackArt(Draw d, ClawTheme t, float bw, float fy) {
+        float z0 = bw, z1 = bw + 0.004f;
+        switch (t.decor()) {
+            case DOTS -> {
+                for (int r = 0; r < 4; r++) {
+                    for (int k = 0; k < 7; k++) {
+                        float dx = 0.2f + k * 0.26f + (r % 2) * 0.13f, dy = 0.95f + r * 0.2f;
+                        if (dx > 1.85f) continue;
+                        int col = (r + k) % 3 == 0 ? t.trim1() : ((r + k) % 3 == 1 ? t.trim2() : 0xFFFFFFFF);
+                        d.cylinderZ(dx, dy, z0, z1, 0.03f, 12, col);
+                    }
+                }
+            }
+            case OVERWORLD -> {
+                // Blocky clouds.
+                float px = 0.06f;
+                int[][] clouds = {{2, 18, 6, 2}, {3, 17, 4, 1}, {14, 20, 7, 2}, {16, 19, 3, 1}, {24, 17, 5, 2}};
+                for (int[] c : clouds) {
+                    d.box(0.1f + c[0] * px, fy + c[1] * 0.05f, z0, 0.1f + (c[0] + c[2]) * px, fy + (c[1] + c[3]) * 0.05f, z1, 0xFFFFFFFF);
+                }
+                // A rolling hill: a grass cap on dirt, one column per pixel.
+                for (int i = 0; i < 30; i++) {
+                    float x0 = 0.08f + i * (1.84f / 30), x1 = x0 + 1.84f / 30;
+                    int h = 4 + (int) Math.round(2.5 * Math.sin(i * 0.45) + 1.2 * Math.sin(i * 1.3));
+                    float top = fy + 0.12f + h * 0.045f;
+                    d.box(x0, fy + 0.12f, z0, x1, top - 0.045f, z1, 0xFF8B6343);
+                    d.box(x0, top - 0.045f, z0, x1, top, z1, (i & 1) == 0 ? 0xFF6DAA45 : 0xFF79B64E);
+                    if (i % 7 == 3) d.box(x0, top - 0.16f, z0, x1, top - 0.115f, z1, 0xFF7D7D7D); // a bit of stone
+                }
+                d.lit(true);
+                d.box(1.55f, 1.5f, z0, 1.75f, 1.7f, z1, 0xFFFFF2A8); // the sun
+                d.lit(false);
+            }
+            case NETHER -> {
+                d.lit(true);
+                float[] falls = {0.32f, 1.05f, 1.62f};
+                for (int i = 0; i < falls.length; i++) {
+                    float x = falls[i], top = 1.76f, bottom = fy + 0.12f + (i == 1 ? 0.25f : 0.1f);
+                    d.box(x, bottom, z0, x + 0.09f, top, z1, 0xFFF08A24);
+                    d.box(x + 0.02f, bottom, z0, x + 0.07f, top, z1 + 0.001f, 0xFFFFC23D);
+                    d.box(x - 0.05f, bottom - 0.04f, z0, x + 0.14f, bottom, z1, 0xFFF08A24);
+                }
+                for (int i = 0; i < 18; i++) {
+                    float ex = 0.15f + ((i * 37) % 17) / 17f * 1.7f, ey = fy + 0.3f + ((i * 53) % 19) / 19f * 0.9f;
+                    int col = i % 3 == 0 ? 0xFFFFE08A : 0xFFFF9C3A;
+                    d.box(ex, ey, z0, ex + 0.025f, ey + 0.025f, z1, col);
+                }
+                d.lit(false);
+                // Netherrack ledges.
+                d.box(0.08f, 1.62f, z0, 0.6f, 1.76f, z1, t.body());
+                d.box(1.3f, 1.66f, z0, 1.92f, 1.76f, z1, t.body());
+            }
+            case END -> {
+                d.lit(true);
+                for (int i = 0; i < 40; i++) {
+                    float sx = 0.12f + ((i * 41) % 29) / 29f * 1.76f, sy = fy + 0.15f + ((i * 67) % 31) / 31f * 0.95f;
+                    float r = i % 5 == 0 ? 0.014f : 0.008f;
+                    d.box(sx - r, sy - r, z0, sx + r, sy + r, z1, i % 4 == 0 ? 0xFFE7C8F0 : 0xFFFFFFFF);
+                }
+                d.lit(false);
+                // A floating end island with a little purpur tower.
+                d.box(0.62f, 1.05f, z0, 1.38f, 1.13f, z1, t.body());
+                d.box(0.74f, 0.97f, z0, 1.26f, 1.05f, z1, t.edge());
+                d.box(0.88f, 0.91f, z0, 1.12f, 0.97f, z1, t.edge());
+                d.box(1.12f, 1.13f, z0, 1.24f, 1.45f, z1, t.trim1());
+                d.box(1.1f, 1.45f, z0, 1.26f, 1.49f, z1, t.trimDark());
+                d.lit(true);
+                d.box(1.165f, 1.3f, z0, 1.195f, 1.33f, z1 + 0.001f, 0xFF7BF0D0);
+                d.lit(false);
+            }
+            case DEEP_DARK -> {
+                // Sculk floor band and veins climbing the wall.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.2f, z1, 0xFF0F2A33);
+                d.lit(true);
+                for (int v = 0; v < 6; v++) {
+                    float x = 0.2f + v * 0.3f;
+                    float y = fy + 0.2f;
+                    for (int s = 0; s < 7; s++) {
+                        float nx = x + (((v * 7 + s * 3) % 5) - 2) * 0.03f, ny = y + 0.1f;
+                        d.box(Math.min(x, nx), y, z0, Math.max(x, nx) + 0.015f, ny, z1, 0xFF1F8C94);
+                        x = nx;
+                        y = ny;
+                    }
+                    d.box(x - 0.02f, y, z0, x + 0.035f, y + 0.03f, z1, 0xFF52E0E0);
+                }
+                d.lit(false);
+                // Sculk sensors.
+                for (int i = 0; i < 3; i++) {
+                    float x = 0.35f + i * 0.6f;
+                    d.box(x, fy + 0.2f, z0, x + 0.12f, fy + 0.26f, z1, 0xFF0F2A33);
+                    d.lit(true);
+                    d.box(x + 0.02f, fy + 0.26f, z0, x + 0.035f, fy + 0.33f, z1, 0xFF52E0E0);
+                    d.box(x + 0.085f, fy + 0.26f, z0, x + 0.1f, fy + 0.33f, z1, 0xFF52E0E0);
+                    d.lit(false);
+                }
+            }
+            case OCEAN -> {
+                // Kelp swaying up from the sand, with bubbles rising.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.2f, z1, t.floorA());
+                for (int k = 0; k < 5; k++) {
+                    float x = 0.2f + k * 0.38f;
+                    int segs = 6 + (k * 3) % 4;
+                    for (int s = 0; s < segs; s++) {
+                        float ox = (s & 1) == 0 ? 0 : 0.025f;
+                        d.box(x + ox, fy + 0.2f + s * 0.1f, z0, x + ox + 0.04f, fy + 0.3f + s * 0.1f, z1, s % 2 == 0 ? 0xFF4E8A3A : 0xFF5E9C45);
+                    }
+                }
+                for (int i = 0; i < 14; i++) {
+                    float bx = 0.15f + ((i * 29) % 13) / 13f * 1.7f, by = fy + 0.35f + ((i * 43) % 17) / 17f * 0.9f;
+                    d.cylinderZ(bx, by, z0, z1, i % 3 == 0 ? 0.03f : 0.018f, 10, 0xFFCFEFF5);
+                }
+            }
         }
     }
 
