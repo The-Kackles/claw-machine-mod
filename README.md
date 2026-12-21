@@ -17,21 +17,6 @@ A playable 3D claw machine for Minecraft, inspired by Japanese arcade cabinets. 
 
 <p align="center"><img src="docs/themes.png" width="720" alt="Theme previews"></p>
 
-## Crafting
-
-| Machine | Recipe |
-|---|---|
-| Claw Machine | `GGG` / `GIG` / `WWW` |
-| Mini Claw Machine | `GIG` / `WWW` |
-
-G = any glass block, I = iron ingot, W = any wool. The admin machines are creative-only.
-
-## Building
-
-```sh
-./gradlew build
-```
-
 The jar is written to `build/libs/`. Building needs JDK 21.
 
 ## License
