@@ -5,73 +5,74 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Geometry of the 2x2x2 machine, shared by the server (game logic) and the client (rendering).
+ * Geometry of the 2x2x2 machine, shared by the server (game logic and capsule physics) and the client
+ * (rendering).
  *
  * <p>"Local" coordinates are in blocks, measured inside the machine as seen by a player standing in
  * front of it: x goes left to right (0..2), y goes up (0..2) and z goes from the back (0) to the
  * front face (2). The master block is the front-left-bottom block of the machine.
  */
 public final class ClawLayout {
-    public static final int PRIZE_SLOTS = 15;
+    public static final int PRIZE_SLOTS = 27;
     public static final int EARNINGS_SLOTS = 9;
 
+    // ---- play field --------------------------------------------------------
+
     public static final float FLOOR_Y = 0.75f;
-    public static final float CAPSULE_R = 0.17f;
-    public static final float CAPSULE_Y = FLOOR_Y + CAPSULE_R;
+    /** Inside faces of the glass case (capsules can't pass these). */
+    public static final float WALL_MIN = 0.06f, WALL_MAX = 1.94f;
+    /** Underside of the ceiling. */
+    public static final float CEILING_Y = 1.76f;
+
+    /** The prize chute: an open hole in the front-left corner of the floor. */
+    public static final float CHUTE_X0 = WALL_MIN, CHUTE_X1 = 0.56f, CHUTE_Z0 = 1.44f, CHUTE_Z1 = WALL_MAX;
+    /** Height of the acrylic guard around the chute, above the floor. */
+    public static final float CHUTE_GUARD_H = 0.2f;
+    public static final float CHUTE_GUARD_T = 0.02f;
+    /** Bottom of the chute shaft, inside the cabinet. A capsule that reaches it has been won. */
+    public static final float SHAFT_BOTTOM_Y = 0.42f;
+
+    public static final float CAPSULE_R = 0.16f;
+
+    // ---- claw ----------------------------------------------------------------
+
     /** Claw head height when parked at the top. */
-    public static final float CLAW_TOP_Y = 1.52f;
-    /** Distance from the claw head center down to the bottom of the head. */
+    public static final float CLAW_TOP_Y = 1.5f;
+    /** Distance from the claw head center down to the prong hinges. */
     public static final float HEAD_BOTTOM = 0.02f;
     /** Length of a prong. */
-    public static final float PRONG_LEN = 0.22f;
-    /** Claw head height when its prongs close around a capsule on the floor. */
-    public static final float GRAB_Y = CAPSULE_Y + CAPSULE_R + HEAD_BOTTOM;
-    /** Claw head height when the prongs touch the floor. */
-    public static final float FLOOR_STOP_Y = FLOOR_Y + HEAD_BOTTOM + PRONG_LEN;
+    public static final float PRONG_LEN = 0.3f;
+    /** Horizontal distance from the claw's center line to each prong hinge. */
+    public static final float PRONG_HINGE = 0.06f;
+    /** Prong angle from vertical, fully open and fully closed. */
+    public static final float PRONG_OPEN_DEG = 46f, PRONG_CLOSED_DEG = 8f;
 
-    public static final float MIN_XZ = 0.25f, MAX_XZ = 1.75f;
-    /** The claw parks above the prize chute in the front-left corner. */
-    public static final float HOME_X = 0.325f, HOME_Z = 1.675f;
-    public static final float CHUTE_X0 = 0.1f, CHUTE_X1 = 0.55f, CHUTE_Z0 = 1.45f, CHUTE_Z1 = 1.9f;
+    public static final float MIN_XZ = 0.2f, MAX_XZ = 1.8f;
+    /** The claw parks above the prize chute. */
+    public static final float HOME_X = (CHUTE_X0 + CHUTE_X1) / 2f, HOME_Z = (CHUTE_Z0 + CHUTE_Z1) / 2f;
 
     /** Within this horizontal distance of a capsule's center the claw gets the full grab chance. */
-    public static final float PERFECT_RANGE = 0.06f;
+    public static final float PERFECT_RANGE = 0.05f;
 
     /** Muted pastel capsule colors (RGB). */
-    public static final int[] CAPSULE_COLORS = {0xA8D8C4, 0x9CC4E4, 0xF2BCCB, 0xF0E2A0, 0xC6B8E0, 0xF4C9A8};
-
-    private static final float CELL = 0.45f;
-    private static final float[][] CAPSULE_POS = new float[PRIZE_SLOTS][2];
-
-    static {
-        // 4x4 grid over the floor; the front-left cell is the prize chute.
-        int i = 0;
-        for (int row = 0; row < 4; row++) {
-            for (int col = 0; col < 4; col++) {
-                if (col == 0 && row == 3) continue;
-                float jx = (((i * 37) % 7) - 3) * 0.012f;
-                float jz = (((i * 53) % 7) - 3) * 0.012f;
-                CAPSULE_POS[i][0] = 0.1f + CELL * col + CELL / 2f + jx;
-                CAPSULE_POS[i][1] = 0.1f + CELL * row + CELL / 2f + jz;
-                i++;
-            }
-        }
-    }
-
-    public static float capsuleX(int slot) {
-        return CAPSULE_POS[slot][0];
-    }
-
-    public static float capsuleZ(int slot) {
-        return CAPSULE_POS[slot][1];
-    }
+    public static final int[] CAPSULE_COLORS = {0xA8D8C4, 0x9CC4E4, 0xF2BCCB, 0xF0E2A0, 0xC6B8E0, 0xF4C9A8, 0xB9DDE8};
 
     public static int capsuleColor(BlockPos master, int slot) {
         int seed = (int) (master.asLong() ^ (master.asLong() >>> 32));
         return CAPSULE_COLORS[Math.floorMod(slot * 5 + seed, CAPSULE_COLORS.length)];
     }
 
-    // ---- multiblock -------------------------------------------------------
+    /** Prong angle (degrees from vertical) for a grip of 0 (open) to 1 (closed). */
+    public static float prongAngle(float grip) {
+        return PRONG_OPEN_DEG + (PRONG_CLOSED_DEG - PRONG_OPEN_DEG) * grip;
+    }
+
+    /** True if a point (x, z) is over the chute hole. */
+    public static boolean overChute(float x, float z) {
+        return x < CHUTE_X1 && z > CHUTE_Z0;
+    }
+
+    // ---- multiblock ----------------------------------------------------------
 
     /** The viewer's right when standing in front of a machine facing {@code facing}. */
     public static Direction right(Direction facing) {

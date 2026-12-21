@@ -8,7 +8,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class ModNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToServer(ClawInputPayload.TYPE, ClawInputPayload.CODEC, (payload, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp
                     && sp.containerMenu instanceof ClawPlayMenu menu

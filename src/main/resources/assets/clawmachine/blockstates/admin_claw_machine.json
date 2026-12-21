@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "clawmachine:block/admin_claw_machine" }
+  }
+}

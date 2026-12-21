@@ -36,13 +36,27 @@ import org.jetbrains.annotations.Nullable;
  * {@code ClawMachineRenderer}, so the block models themselves are empty.
  */
 public class ClawMachineBlock extends BaseEntityBlock {
-    public static final MapCodec<ClawMachineBlock> CODEC = simpleCodec(ClawMachineBlock::new);
+    public static final MapCodec<ClawMachineBlock> CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(
+            i -> i.group(propertiesCodec(), com.mojang.serialization.Codec.BOOL.optionalFieldOf("admin", false).forGetter(ClawMachineBlock::isAdmin))
+                    .apply(i, ClawMachineBlock::new));
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final IntegerProperty PART = IntegerProperty.create("part", 0, 7);
 
+    private final boolean admin;
+
     public ClawMachineBlock(Properties props) {
+        this(props, false);
+    }
+
+    /** {@code admin} machines have the Infinite option, so a prize can be won again and again. */
+    public ClawMachineBlock(Properties props, boolean admin) {
         super(props);
+        this.admin = admin;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PART, 0));
+    }
+
+    public boolean isAdmin() {
+        return admin;
     }
 
     @Override

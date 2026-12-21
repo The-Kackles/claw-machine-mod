@@ -1,1 +1,1 @@
-{ "values": ["clawmachine:claw_machine"] }
+{ "values": ["clawmachine:claw_machine", "clawmachine:admin_claw_machine"] }

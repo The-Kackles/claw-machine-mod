@@ -1,10 +1,12 @@
 {
   "block.clawmachine.claw_machine": "Claw Machine",
+  "block.clawmachine.admin_claw_machine": "Admin Claw Machine",
   "item.clawmachine.capsule": "Prize Capsule",
   "item.clawmachine.capsule.mystery": "Mystery prize!",
   "item.clawmachine.capsule.hint": "Use to open",
   "itemGroup.clawmachine": "Claw Machine",
   "container.clawmachine.owner": "Claw Machine Setup",
+  "container.clawmachine.owner_admin": "Admin Claw Machine Setup",
   "container.clawmachine.play": "%s's Claw Machine",
   "gui.clawmachine.capsules": "Capsules",
   "gui.clawmachine.price": "Price",

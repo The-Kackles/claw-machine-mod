@@ -20,20 +20,21 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
     public ClawOwnerScreen(ClawOwnerMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
         imageWidth = 176;
-        imageHeight = 222;
+        imageHeight = 248;
         inventoryLabelY = imageHeight - 94;
     }
 
     @Override
     protected void init() {
         super.init();
-        int x = leftPos + 102, y = topPos + 64;
+        int x = leftPos + 30, y = topPos + 101;
         addRenderableWidget(button("-5", x, y, ClawOwnerMenu.BTN_MINUS_5));
         addRenderableWidget(button("-1", x + 17, y, ClawOwnerMenu.BTN_MINUS_1));
         addRenderableWidget(button("+1", x + 34, y, ClawOwnerMenu.BTN_PLUS_1));
         addRenderableWidget(button("+5", x + 51, y, ClawOwnerMenu.BTN_PLUS_5));
         infiniteButton = addRenderableWidget(Button.builder(infiniteLabel(), b -> click(ClawOwnerMenu.BTN_INFINITE))
-                .bounds(leftPos + 100, topPos + 82, 70, 14).build());
+                .bounds(leftPos + 102, topPos + 100, 66, 16).build());
+        infiniteButton.visible = menu.isAdmin();
     }
 
     private Component infiniteLabel() {
@@ -57,6 +58,7 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
         g.fill(x + 1, y + 1, x + imageWidth - 1, y + imageHeight - 1, PANEL);
         g.fill(x + 1, y + 1, x + imageWidth - 1, y + 4, MINT);
         g.fill(x + 1, y + 4, x + imageWidth - 1, y + 5, SKY);
+        if (menu.isAdmin()) g.fill(x + 1, y + 5, x + imageWidth - 1, y + 6, 0xFFF2BCCB);
         for (Slot slot : menu.slots) {
             if (!slot.isActive()) continue;
             int color = slot.index < ClawLayout.PRIZE_SLOTS ? 0xFFCFE6DC : 0xFFD6D9DC;
@@ -69,20 +71,22 @@ public class ClawOwnerScreen extends AbstractContainerScreen<ClawOwnerMenu> {
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
         g.drawString(font, title, titleLabelX, titleLabelY, TEXT, false);
-        g.drawString(font, Component.translatable("gui.clawmachine.capsules"), 8, 19, TEXT, false);
-        g.drawString(font, Component.translatable("gui.clawmachine.price"), 116, 19, TEXT, false);
-        g.drawString(font, Component.translatable("gui.clawmachine.win_chance", menu.getWinChance()), 102, 54, TEXT, false);
-        g.drawString(font, Component.translatable("gui.clawmachine.stats", menu.getPlays(), menu.getWins()), 8, 86, TEXT, false);
-        g.drawString(font, Component.translatable("gui.clawmachine.earnings"), 8, 96, TEXT, false);
+        g.drawString(font, Component.translatable("gui.clawmachine.capsules"), 8, 18, TEXT, false);
+        g.drawString(font, Component.translatable("gui.clawmachine.price"), 6, 89, TEXT, false);
+        g.drawString(font, Component.translatable("gui.clawmachine.win_chance", menu.getWinChance()), 34, 89, TEXT, false);
+        Component stats = Component.translatable("gui.clawmachine.stats", menu.getPlays(), menu.getWins());
+        g.drawString(font, stats, imageWidth - 8 - font.width(stats), 123, TEXT, false);
+        g.drawString(font, Component.translatable("gui.clawmachine.earnings"), 8, 123, TEXT, false);
         g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, TEXT, false);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        infiniteButton.visible = menu.isAdmin();
         infiniteButton.setMessage(infiniteLabel());
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
-        if (infiniteButton.isHovered()) {
+        if (infiniteButton.visible && infiniteButton.isHovered()) {
             g.renderTooltip(font, Component.translatable("gui.clawmachine.infinite_tip"), mouseX, mouseY);
         }
     }

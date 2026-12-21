@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Owner view: load prizes into the 15 capsules, set the price, take out earnings and tune the grab chance.
- * Slots: 0-14 prizes, 15 price, 16-24 earnings, 25-60 player inventory.
+ * Slots: 0-26 prizes, 27 price, 28-36 earnings, 37-72 player inventory.
  */
 public class ClawOwnerMenu extends AbstractContainerMenu {
     public static final int PRICE_SLOT = ClawLayout.PRIZE_SLOTS;
@@ -25,7 +25,7 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
     public static final int MACHINE_END = EARNINGS_START + ClawLayout.EARNINGS_SLOTS;
 
     public static final int BTN_MINUS_5 = 0, BTN_PLUS_5 = 1, BTN_MINUS_1 = 2, BTN_PLUS_1 = 3, BTN_INFINITE = 4;
-    private static final int COLUMNS = 5;
+    private static final int COLUMNS = 9;
 
     @Nullable
     private final ClawMachineBlockEntity be;
@@ -34,7 +34,7 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
     // client
     public ClawOwnerMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, null, new SimpleContainer(ClawLayout.PRIZE_SLOTS), new SimpleContainer(1),
-                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(5));
+                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(6));
         buf.readBlockPos();
     }
 
@@ -51,13 +51,13 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
 
         // Menu slot i == capsule i.
         for (int i = 0; i < ClawLayout.PRIZE_SLOTS; i++) {
-            addSlot(new Slot(prizes, i, 8 + (i % COLUMNS) * 18, 30 + (i / COLUMNS) * 18));
+            addSlot(new Slot(prizes, i, 8 + (i % COLUMNS) * 18, 28 + (i / COLUMNS) * 18));
         }
 
-        addSlot(new Slot(price, 0, 134, 30));
+        addSlot(new Slot(price, 0, 8, 100));
 
         for (int i = 0; i < ClawLayout.EARNINGS_SLOTS; i++) {
-            addSlot(new Slot(earnings, i, 8 + i * 18, 106) {
+            addSlot(new Slot(earnings, i, 8 + i * 18, 134) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return false;
@@ -67,11 +67,11 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
 
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
-                addSlot(new Slot(inv, c + r * 9 + 9, 8 + c * 18, 140 + r * 18));
+                addSlot(new Slot(inv, c + r * 9 + 9, 8 + c * 18, 166 + r * 18));
             }
         }
         for (int c = 0; c < 9; c++) {
-            addSlot(new Slot(inv, c, 8 + c * 18, 198));
+            addSlot(new Slot(inv, c, 8 + c * 18, 224));
         }
         addDataSlots(data);
     }
@@ -92,9 +92,15 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
         return data.get(3) != 0;
     }
 
+    /** Only the admin machine offers the Infinite option. */
+    public boolean isAdmin() {
+        return data.get(5) != 0;
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (id == BTN_INFINITE) {
+            if (!isAdmin()) return false;
             data.set(3, isInfinite() ? 0 : 1);
             return true;
         }
@@ -131,7 +137,6 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return be == null || (stillValid(net.minecraft.world.inventory.ContainerLevelAccess.create(be.getLevel(), be.getBlockPos()),
-                player, ModRegistry.CLAW_MACHINE.get()) && be.isOwner(player));
+        return be == null || (!be.isRemoved() && player.distanceToSqr(be.local(1, 1, 1)) < 64 && be.isOwner(player));
     }
 }
