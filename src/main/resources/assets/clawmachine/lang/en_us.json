@@ -50,5 +50,19 @@
   "theme.clawmachine.nether": "Nether",
   "theme.clawmachine.end": "The End",
   "theme.clawmachine.deep_dark": "Deep Dark",
-  "theme.clawmachine.ocean": "Ocean"
+  "theme.clawmachine.ocean": "Ocean",
+  "theme.clawmachine.arcade": "Arcade",
+  "theme.clawmachine.soda": "Soda Pop",
+  "theme.clawmachine.sunset": "Sunset",
+  "theme.clawmachine.neon": "Neon Night",
+  "theme.clawmachine.strawberry": "Strawberry",
+  "theme.clawmachine.ramune": "Ramune",
+  "theme.clawmachine.cherry_grove": "Cherry",
+  "theme.clawmachine.mushroom": "Mushroom",
+  "theme.clawmachine.badlands": "Badlands",
+  "theme.clawmachine.snowy_taiga": "Snowy Taiga",
+  "theme.clawmachine.creeper": "Creeper",
+  "theme.clawmachine.honey": "Honey Bee",
+  "theme.clawmachine.redstone": "Redstone",
+  "theme.clawmachine.slime": "Slime"
 }

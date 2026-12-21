@@ -369,6 +369,254 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
                     d.cylinderZ(bx, by, z0, z1, i % 3 == 0 ? 0.03f : 0.018f, 10, 0xFFCFEFF5);
                 }
             }
+            case CHERRY -> {
+                // Grass with fallen petals.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.18f, z1, 0xFF8FC46A);
+                for (int i = 0; i < 7; i++) {
+                    float px = 0.14f + i * 0.26f + (i % 2) * 0.05f;
+                    d.box(px, fy + 0.15f, z0, px + 0.04f, fy + 0.18f, z1 + 0.001f, 0xFFF7B8CB);
+                }
+                // Three cherry trees: dark trunks under big blocky pink canopies kept high.
+                float[] tx = {0.3f, 1.0f, 1.7f}, th = {1.38f, 1.48f, 1.36f};
+                for (int i = 0; i < 3; i++) {
+                    float x = tx[i], h = th[i];
+                    d.box(x - 0.035f, fy + 0.18f, z0, x + 0.035f, h, z1, 0xFF4A2E33);
+                    d.box(x + 0.035f, h - 0.12f, z0, x + 0.1f, h - 0.08f, z1, 0xFF4A2E33);
+                    d.box(x - 0.18f, h - 0.03f, z0, x + 0.18f, h, z1, 0xFFE48AA6);
+                    d.box(x - 0.22f, h, z0, x + 0.22f, h + 0.14f, z1, 0xFFF4A9C0);
+                    d.box(x - 0.15f, h + 0.14f, z0, x + 0.15f, h + 0.24f, z1, 0xFFF4A9C0);
+                    d.box(x - 0.12f, h + 0.16f, z0, x + 0.02f, h + 0.21f, z1 + 0.001f, 0xFFFFCCDC);
+                }
+                // Drifting petals.
+                for (int i = 0; i < 16; i++) {
+                    float px = 0.12f + ((i * 37) % 23) / 23f * 1.74f, py = fy + 0.3f + ((i * 29) % 17) / 17f * 0.6f;
+                    d.box(px, py, z0, px + 0.022f, py + 0.022f, z1 + 0.001f, i % 3 == 0 ? 0xFFFFD3E0 : 0xFFF29BB6);
+                }
+            }
+            case MUSHROOM -> {
+                // Mycelium ground with a speckled top.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.2f, z1, 0xFF8E7A8E);
+                for (int i = 0; i < 12; i++) {
+                    float mx = 0.1f + i * 0.155f;
+                    d.box(mx, fy + 0.2f, z0, mx + 0.06f, fy + 0.225f, z1, i % 2 == 0 ? 0xFFA893A8 : 0xFF9A859A);
+                }
+                // A giant red mushroom on the left.
+                d.box(0.3f, fy + 0.2f, z0, 0.46f, 1.42f, z1, 0xFFE8DCC8);
+                d.box(0.1f, 1.42f, z0, 0.66f, 1.58f, z1, 0xFFD9443B);
+                d.box(0.18f, 1.58f, z0, 0.58f, 1.7f, z1, 0xFFD9443B);
+                float[][] spots = {{0.16f, 1.47f}, {0.5f, 1.45f}, {0.27f, 1.61f}, {0.44f, 1.63f}, {0.36f, 1.5f}};
+                for (float[] s : spots) {
+                    d.box(s[0], s[1], z0, s[0] + 0.055f, s[1] + 0.055f, z1 + 0.001f, 0xFFFFFFFF);
+                }
+                // A giant flat brown mushroom on the right.
+                d.box(1.5f, fy + 0.2f, z0, 1.64f, 1.5f, z1, 0xFFE8DCC8);
+                d.box(1.2f, 1.5f, z0, 1.92f, 1.6f, z1, 0xFFB58A62);
+                d.box(1.28f, 1.6f, z0, 1.84f, 1.645f, z1, 0xFFC79A6B);
+                // Little mushrooms in between.
+                float[] sx = {0.82f, 1.08f, 1.3f};
+                for (int i = 0; i < 3; i++) {
+                    float x = sx[i];
+                    int cap = i % 2 == 0 ? 0xFFD9443B : 0xFFB58A62;
+                    d.box(x + 0.035f, fy + 0.2f, z0, x + 0.065f, fy + 0.3f, z1, 0xFFE8DCC8);
+                    d.box(x, fy + 0.3f, z0, x + 0.1f, fy + 0.36f, z1, cap);
+                }
+                // Floating mycelium spores.
+                for (int i = 0; i < 12; i++) {
+                    float px = 0.7f + ((i * 31) % 13) / 13f * 0.75f, py = fy + 0.45f + ((i * 47) % 19) / 19f * 0.85f;
+                    d.box(px, py, z0, px + 0.018f, py + 0.018f, z1, i % 3 == 0 ? 0xFFE3D3EA : 0xFFC9B8D0);
+                }
+            }
+            case BADLANDS -> {
+                // Red sand.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.18f, z1, 0xFFC0692E);
+                // Two stepped mesas whose terracotta strata line up across the gap.
+                int[] bands = {0xFFA4583A, 0xFFD27F3F, 0xFFE0B46A, 0xFFA4583A, 0xFFD6B9A8,
+                        0xFF8E4436, 0xFFD27F3F, 0xFFB0886F, 0xFFE0B46A, 0xFFA4583A};
+                for (int k = 0; k < 10; k++) {
+                    float y0 = fy + 0.18f + k * 0.07f, y1 = y0 + 0.07f;
+                    d.box(0.08f, y0, z0, 0.92f - (k / 2) * 0.07f, y1, z1, bands[k]);
+                    if (k < 8) d.box(1.12f + (k / 2) * 0.07f, y0, z0, 1.92f, y1, z1, bands[k]);
+                }
+                // A cactus in the gap.
+                d.box(0.99f, fy + 0.18f, z0, 1.05f, 1.22f, z1, 0xFF5E8F3E);
+                d.box(0.95f, 1.06f, z0, 0.99f, 1.09f, z1, 0xFF5E8F3E);
+                d.box(0.95f, 1.09f, z0, 0.98f, 1.16f, z1, 0xFF5E8F3E);
+                d.box(1.05f, 1.1f, z0, 1.09f, 1.13f, z1, 0xFF5E8F3E);
+                d.box(1.06f, 1.13f, z0, 1.09f, 1.19f, z1, 0xFF5E8F3E);
+                // A dead bush on the left mesa top.
+                d.box(0.3f, 1.58f, z0, 0.315f, 1.66f, z1, 0xFF8A6034);
+                d.box(0.27f, 1.63f, z0, 0.355f, 1.645f, z1, 0xFF8A6034);
+                d.lit(true);
+                d.box(1.56f, 1.56f, z0, 1.76f, 1.74f, z1, 0xFFFFE9A6); // the sun
+                d.lit(false);
+            }
+            case SNOWY_TAIGA -> {
+                // Snow on the ground.
+                d.box(0.08f, fy + 0.12f, z0, 1.92f, fy + 0.18f, z1, 0xFFFFFFFF);
+                // Two snowy spruces, tiers narrowing upward with snow on each ledge.
+                float[] tx = {0.32f, 0.86f};
+                for (int i = 0; i < 2; i++) {
+                    float x = tx[i], base = fy + 0.18f + i * 0.06f;
+                    d.box(x - 0.035f, fy + 0.18f, z0, x + 0.035f, base + 0.12f, z1, 0xFF5A3F2A);
+                    for (int k = 0; k < 5; k++) {
+                        float hw = 0.22f - k * 0.045f, y0 = base + 0.12f + k * 0.12f;
+                        d.box(x - hw, y0, z0, x + hw, y0 + 0.12f, z1, k % 2 == 0 ? 0xFF3F6B4C : 0xFF4A7A58);
+                        d.box(x - hw, y0 + 0.09f, z0, x + hw - 0.04f, y0 + 0.12f, z1 + 0.001f, 0xFFF4F9FC);
+                    }
+                }
+                // Two packed-ice spikes on the right.
+                float[] sx = {1.34f, 1.72f}, seg = {0.135f, 0.11f};
+                for (int i = 0; i < 2; i++) {
+                    float c = sx[i], step = seg[i];
+                    for (int k = 0; k < 6; k++) {
+                        float hw = 0.11f - k * 0.018f, y0 = fy + 0.18f + k * step;
+                        d.box(c - hw, y0, z0, c + hw, y0 + step, z1, k % 2 == 0 ? 0xFFB3D4F0 : 0xFF9EC6EA);
+                    }
+                    d.box(c - 0.05f, fy + 0.18f, z0, c - 0.03f, fy + 0.18f + 3 * step, z1 + 0.001f, 0xFFE3F1FB);
+                }
+                // Falling snowflakes.
+                for (int i = 0; i < 12; i++) {
+                    float px = 0.12f + ((i * 41) % 19) / 19f * 1.74f, py = fy + 0.35f + ((i * 23) % 13) / 13f * 0.95f;
+                    d.box(px, py, z0, px + 0.02f, py + 0.02f, z1 + 0.001f, 0xFFFFFFFF);
+                }
+            }
+            case CREEPER -> {
+                // A big 8x8 creeper face high on the wall, in a dark green frame.
+                float p = 0.065f, cx0 = 1.0f - 4 * p, cy0 = 1.21f;
+                d.box(cx0 - 0.03f, cy0 - 0.03f, z0, cx0 + 8 * p + 0.03f, cy0 + 8 * p + 0.03f, z1, t.trimDark());
+                d.box(cx0, cy0, z0, cx0 + 8 * p, cy0 + 8 * p, z1 + 0.001f, t.body());
+                // Mottled skin: a few lighter and darker pixels.
+                for (int i = 0; i < 10; i++) {
+                    int px = (i * 5 + 3) % 8, py = (i * 3 + 1) % 8;
+                    float x = cx0 + px * p, y = cy0 + py * p;
+                    d.box(x, y, z0, x + p, y + p, z1 + 0.002f, i % 2 == 0 ? 0xFF8ED07A : 0xFF57A047);
+                }
+                // Eyes, nose-and-mouth, and the mouth's two legs ({col, row, w, h}, rows from the bottom).
+                int[][] face = {{1, 4, 2, 2}, {5, 4, 2, 2}, {3, 1, 2, 3}, {2, 0, 1, 3}, {5, 0, 1, 3}};
+                for (int[] f : face) {
+                    d.box(cx0 + f[0] * p, cy0 + f[1] * p, z0, cx0 + (f[0] + f[2]) * p, cy0 + (f[1] + f[3]) * p, z1 + 0.003f, 0xFF1E2B1C);
+                }
+                // TNT blocks in the top corners.
+                float[] tnt = {0.14f, 1.62f};
+                for (float x : tnt) {
+                    float y = 1.46f, s = 0.24f;
+                    d.box(x, y, z0, x + s, y + s, z1, 0xFFD8443A);
+                    d.box(x + 0.08f, y, z0, x + 0.16f, y + s, z1 + 0.001f, 0xFFB8352D);
+                    d.box(x, y + 0.08f, z0, x + s, y + 0.16f, z1 + 0.002f, 0xFFF2EEE6);
+                    for (int k = 0; k < 3; k++) {
+                        float lx = x + 0.035f + k * 0.065f;
+                        d.box(lx, y + 0.1f, z0, lx + 0.04f, y + 0.14f, z1 + 0.003f, 0xFF2B2B2B);
+                    }
+                }
+            }
+            case HONEY -> {
+                // A hanging honeycomb: flat-topped hexes (6-sided discs) in offset columns.
+                float r = 0.1f, cw = 0.15f, ch = 0.1732f;
+                for (int c = 0; c < 7; c++) {
+                    float cx = 0.55f + c * cw;
+                    for (int k = 0; k < 2; k++) {
+                        float cy = 1.655f - k * ch - (c & 1) * ch / 2;
+                        d.cylinderZ(cx, cy, z0, z1, r, 6, t.trimDark());
+                        boolean full = (c * 3 + k * 5) % 4 != 0;
+                        d.cylinderZ(cx, cy, z0, z1 + 0.001f, r * 0.8f, 6, full ? 0xFFF5B83A : 0xFFFFE7A6);
+                    }
+                }
+                // Honey dripping from the bottom of the even columns.
+                float[] drips = {0.12f, 0.2f, 0.08f, 0.16f};
+                for (int i = 0; i < drips.length; i++) {
+                    float cx = 0.55f + i * 2 * cw, bottom = 1.655f - ch - 0.08f;
+                    d.box(cx - 0.015f, bottom - drips[i], z0, cx + 0.015f, bottom, z1 + 0.002f, 0xFFF5B83A);
+                    d.cylinderZ(cx, bottom - drips[i], z0, z1 + 0.002f, 0.026f, 8, 0xFFF5B83A);
+                }
+                // Two blocky bees flying toward the comb. Parts are {u0, u1, v0, v1, color}, u along the body.
+                float[][] bee = {
+                        {0f, 0.18f, 0f, 0.12f, 0}, {-0.03f, 0f, 0.04f, 0.07f, 1}, {0.06f, 0.13f, 0.12f, 0.19f, 2},
+                        {0.16f, 0.175f, 0.12f, 0.16f, 1}, {0.05f, 0.08f, 0f, 0.12f, 1}, {0.11f, 0.14f, 0f, 0.12f, 1},
+                        {0.15f, 0.18f, 0.05f, 0.09f, 3}};
+                int[] beeCol = {0xFFFFD23F, 0xFF4A3420, 0xFFDDF0F8, 0xFF1C1410};
+                float[][] bees = {{0.14f, 1.52f, 1}, {1.66f, 1.42f, -1}};
+                for (float[] b : bees) {
+                    for (int i = 0; i < bee.length; i++) {
+                        float[] q = bee[i];
+                        float x0 = b[2] > 0 ? b[0] + q[0] : b[0] + 0.18f - q[1];
+                        float x1 = b[2] > 0 ? b[0] + q[1] : b[0] + 0.18f - q[0];
+                        d.box(x0, b[1] + q[2], z0, x1, b[1] + q[3], z1 + (i >= 4 ? 0.001f : 0f), beeCol[(int) q[4]]);
+                    }
+                }
+            }
+            case REDSTONE -> {
+                // Stone-brick seams on the dark wall.
+                int seam = 0xFF232327;
+                for (int r = 0; r < 4; r++) {
+                    float y0 = fy + 0.12f + r * 0.25f, y1 = Math.min(y0 + 0.25f, 1.76f);
+                    if (r > 0) d.box(0.08f, y0, z0, 1.92f, y0 + 0.012f, z1, seam);
+                    for (int k = 1; k <= 4; k++) {
+                        float x = 0.08f + k * 0.46f - (r % 2) * 0.23f;
+                        if (x > 1.9f) continue;
+                        d.box(x, y0, z0, x + 0.012f, y1, z1, seam);
+                    }
+                }
+                // Specks of redstone ore in the stone.
+                for (int i = 0; i < 4; i++) {
+                    float ox = 0.3f + ((i * 37) % 11) / 11f * 1.4f, oy = fy + 0.3f + ((i * 23) % 7) / 7f * 0.5f;
+                    d.box(ox, oy, z0, ox + 0.03f, oy + 0.03f, z1, 0xFF9E2A24);
+                    d.box(ox + 0.04f, oy + 0.035f, z0, ox + 0.06f, oy + 0.055f, z1, 0xFF9E2A24);
+                }
+                // Glowing dust lines, mirrored left and right, feeding the lamp.
+                d.lit(true);
+                float[][] wire = {{0.26f, 1.485f, 0.84f, 1.515f}, {0.485f, fy + 0.12f, 0.515f, 1.485f},
+                        {0.2f, 1.185f, 0.485f, 1.215f}, {0.185f, fy + 0.12f, 0.215f, 1.215f}};
+                float[][] dots = {{0.5f, 1.5f}, {0.5f, 1.2f}, {0.2f, 1.2f}};
+                for (int s = 0; s < 2; s++) {
+                    for (float[] w : wire) {
+                        float x0 = s == 0 ? w[0] : 2 - w[2], x1 = s == 0 ? w[2] : 2 - w[0];
+                        d.box(x0, w[1], z0, x1, w[3], z1 + 0.001f, 0xFFE0251B);
+                    }
+                    for (float[] o : dots) {
+                        float x = s == 0 ? o[0] : 2 - o[0];
+                        d.box(x - 0.035f, o[1] - 0.035f, z0, x + 0.035f, o[1] + 0.035f, z1 + 0.002f, 0xFFFF4A3A);
+                    }
+                }
+                d.lit(false);
+                // Redstone torches powering each wire.
+                float[] torches = {0.22f, 1.78f};
+                for (float x : torches) {
+                    d.box(x - 0.015f, 1.47f, z0, x + 0.015f, 1.6f, z1 + 0.001f, 0xFF7A5634);
+                    d.lit(true);
+                    d.box(x - 0.025f, 1.6f, z0, x + 0.025f, 1.65f, z1 + 0.001f, 0xFFFF3B2F);
+                    d.lit(false);
+                }
+                // A lit redstone lamp at the top.
+                d.lit(true);
+                d.box(0.84f, 1.4f, z0, 1.16f, 1.72f, z1, 0xFFB5793A);
+                d.box(0.87f, 1.43f, z0, 1.13f, 1.69f, z1 + 0.001f, 0xFFF6C66B);
+                d.box(0.985f, 1.43f, z0, 1.015f, 1.69f, z1 + 0.002f, 0xFFFFEBAE);
+                d.box(0.87f, 1.545f, z0, 1.13f, 1.575f, z1 + 0.002f, 0xFFFFEBAE);
+                d.lit(false);
+            }
+            case SLIME -> {
+                // Slime cubes caught mid-bounce: {x, y, size}.
+                float[][] cubes = {{0.8f, 1.36f, 0.36f}, {0.16f, 1.44f, 0.24f}, {1.58f, 1.5f, 0.2f},
+                        {0.5f, 1.62f, 0.1f}, {1.32f, 1.66f, 0.08f}};
+                for (float[] c : cubes) {
+                    float x = c[0], y = c[1], s = c[2];
+                    // See-through shell, a darker core, a shine and the face.
+                    d.box(x, y, z0, x + s, y + s, z1, 0xFF9EDB7E);
+                    d.box(x + 0.2f * s, y + 0.15f * s, z0, x + 0.8f * s, y + 0.75f * s, z1 + 0.001f, 0xFF72C257);
+                    d.box(x + 0.06f * s, y + 0.76f * s, z0, x + 0.18f * s, y + 0.92f * s, z1 + 0.001f, 0xFFE4F9D6);
+                    d.box(x + 0.28f * s, y + 0.48f * s, z0, x + 0.42f * s, y + 0.62f * s, z1 + 0.002f, 0xFF2E5A2A);
+                    d.box(x + 0.58f * s, y + 0.48f * s, z0, x + 0.72f * s, y + 0.62f * s, z1 + 0.002f, 0xFF2E5A2A);
+                    d.box(x + 0.46f * s, y + 0.25f * s, z0, x + 0.54f * s, y + 0.32f * s, z1 + 0.002f, 0xFF2E5A2A);
+                    // Bounce marks under each cube.
+                    d.box(x + 0.25f * s, y - 0.1f, z0, x + 0.25f * s + 0.02f, y - 0.04f, z1, t.trim1());
+                    d.box(x + 0.75f * s - 0.02f, y - 0.1f, z0, x + 0.75f * s, y - 0.04f, z1, t.trim1());
+                }
+                // Little slimeballs stuck to the wall.
+                for (int i = 0; i < 4; i++) {
+                    float bx = 0.3f + ((i * 41) % 13) / 13f * 1.4f, by = fy + 0.3f + ((i * 29) % 11) / 11f * 0.35f;
+                    d.cylinderZ(bx, by, z0, z1, 0.02f + (i % 2) * 0.01f, 8, 0xFF8FD46E);
+                }
+            }
         }
     }
 
