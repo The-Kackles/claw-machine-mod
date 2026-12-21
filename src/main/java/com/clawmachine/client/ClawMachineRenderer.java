@@ -2,10 +2,12 @@ package com.clawmachine.client;
 
 import com.clawmachine.ClawLayout;
 import com.clawmachine.ClawMachineMod;
+import com.clawmachine.ClawTheme;
 import com.clawmachine.block.ClawMachineBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -18,7 +20,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * Draws the whole 2x2x2 machine in the style of a Japanese crane game: a white cabinet with pastel
@@ -29,13 +30,6 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.fromNamespaceAndPath(ClawMachineMod.MODID, "textures/entity/white.png");
 
-    private static final int WHITE = 0xFFF6F6F2;
-    private static final int OFF_WHITE = 0xFFE2E5E1;
-    private static final int MINT = 0xFF9CCFB8;
-    private static final int MINT_DARK = 0xFF7DB89F;
-    private static final int SKY = 0xFF94BCD9;
-    private static final int SAKURA = 0xFFF2BCCB;
-    private static final int LAVENDER = 0xFFC6B8E0;
     private static final int LEMON = 0xFFF3E7A8;
     private static final int METAL = 0xFFCDD2D6;
     private static final int STEEL = 0xFF8D969C;
@@ -52,12 +46,6 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
     public ClawMachineRenderer(BlockEntityRendererProvider.Context ctx) {
     }
 
-    /** Trim colors: mint/sky for the normal machine, sakura/lavender for the admin machine. */
-    private record Theme(int trim1, int trim2, int trim1Dark, int floorA, int floorB, int back) {
-        static final Theme NORMAL = new Theme(MINT, SKY, MINT_DARK, 0xFFD9EEE5, 0xFFCDE7DC, 0xFFE3F0F7);
-        static final Theme ADMIN = new Theme(SAKURA, LAVENDER, 0xFFDDA0B2, 0xFFF4E4EA, 0xFFEBD8E0, 0xFFEEE8F6);
-    }
-
     @Override
     public void render(ClawMachineBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers,
                        int packedLight, int packedOverlay) {
@@ -65,8 +53,12 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         BlockPos master = be.getBlockPos();
         Vec3 c = ClawLayout.footprintCenter(master, facing);
         int light = LightTexture.pack(Math.max(LightTexture.block(packedLight), 12), LightTexture.sky(packedLight));
-        Theme theme = be.isAdmin() ? Theme.ADMIN : Theme.NORMAL;
         ClawMachineBlockEntity.ClientView v = be.view;
+        ClawTheme theme = ClawTheme.get(v.theme >= 0 ? v.theme : (be.isAdmin() ? ClawTheme.ADMIN_DEFAULT : ClawTheme.NORMAL_DEFAULT));
+        // Far away, round parts use fewer faces; nobody can tell from across the room.
+        Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        double dist2 = cam.distanceToSqr(c.x, c.y + 1, c.z);
+        int lod = dist2 < 12 * 12 ? 0 : (dist2 < 28 * 28 ? 1 : 2);
         float time = be.getLevel() == null ? 0 : (be.getLevel().getGameTime() % 24000L) + partialTick;
 
         pose.pushPose();
@@ -84,76 +76,76 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         float stickX = Mth.clamp((v.x - v.px) * 25f, -1, 1), stickZ = Mth.clamp((v.z - v.pz) * 25f, -1, 1);
 
         VertexConsumer solid = buffers.getBuffer(RenderType.entitySolid(WHITE_TEX));
-        Draw d = new Draw(pose, solid, light, packedOverlay);
+        Draw d = new Draw(pose, solid, light, packedOverlay, lod);
         drawCabinet(d, theme, flap, stickX, stickZ);
         drawPlayField(d, theme);
         drawTop(d, theme, time);
-        drawCapsules(d, v, master, partialTick, sx, sz);
+        drawCapsules(d, v, master, partialTick, x + sx, y, z + sz);
         drawClaw(d, theme, x, y, z, grip, sx, sz);
 
         VertexConsumer glass = buffers.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        drawGlass(new Draw(pose, glass, light, packedOverlay));
+        drawGlass(new Draw(pose, glass, light, packedOverlay, lod));
 
         pose.popPose();
     }
 
     // ---- cabinet ---------------------------------------------------------------
 
-    private static void drawCabinet(Draw d, Theme t, float flap, float stickX, float stickZ) {
+    private static void drawCabinet(Draw d, ClawTheme t, float flap, float stickX, float stickZ) {
         float top = 0.72f;
         float cx1 = ClawLayout.CHUTE_X1, cz0 = ClawLayout.CHUTE_Z0, sb = ClawLayout.SHAFT_BOTTOM_Y;
         // Lower body, built around the open prize-chute shaft in the front-left corner.
-        d.box(0, 0.05f, 0, 2, top, cz0, WHITE);
-        d.box(cx1, 0.05f, cz0, 2, top, 2, WHITE);
-        d.box(0, 0.05f, cz0, cx1, sb, 2, WHITE);
-        d.box(0, sb, cz0, ClawLayout.WALL_MIN, top, 2, WHITE);
-        d.box(ClawLayout.WALL_MIN, sb, ClawLayout.WALL_MAX, cx1, top, 2, WHITE);
+        d.box(0, 0.05f, 0, 2, top, cz0, t.body());
+        d.box(cx1, 0.05f, cz0, 2, top, 2, t.body());
+        d.box(0, 0.05f, cz0, cx1, sb, 2, t.body());
+        d.box(0, sb, cz0, ClawLayout.WALL_MIN, top, 2, t.body());
+        d.box(ClawLayout.WALL_MIN, sb, ClawLayout.WALL_MAX, cx1, top, 2, t.body());
         d.box(ClawLayout.WALL_MIN, sb, cz0, cx1, sb + 0.004f, ClawLayout.WALL_MAX, SHAFT);
         d.box(ClawLayout.WALL_MIN, sb, cz0 - 0.002f, cx1, top, cz0 + 0.002f, SHAFT);
         d.box(cx1 - 0.002f, sb, cz0, cx1 + 0.002f, top, ClawLayout.WALL_MAX, SHAFT);
 
         // Base plinth and rounded-looking vertical edges.
         d.box(0.02f, 0, 0.02f, 1.98f, 0.05f, 1.98f, STEEL);
-        d.box(-0.004f, 0.05f, -0.004f, 2.004f, 0.075f, 2.004f, t.trim1Dark);
+        d.box(-0.004f, 0.05f, -0.004f, 2.004f, 0.075f, 2.004f, t.trimDark());
         for (int i = 0; i < 4; i++) {
             float ex = (i & 1) == 0 ? -0.006f : 1.966f, ez = (i & 2) == 0 ? -0.006f : 1.966f;
-            d.box(ex, 0.075f, ez, ex + 0.04f, top, ez + 0.04f, OFF_WHITE);
+            d.box(ex, 0.075f, ez, ex + 0.04f, top, ez + 0.04f, t.edge());
         }
 
         // Side decals: a rounded pastel panel with a row of capsules on each side.
         for (int side = 0; side < 2; side++) {
             float sx = side == 0 ? -0.004f : 2.004f, o = side == 0 ? -0.004f : 0.004f;
-            d.sideBox(sx, 0.27f, 0.25f, 0.62f, 1.75f, o, t.trim2);
-            d.sideBox(sx + o * 0.5f, 0.3f, 0.22f, 0.59f, 1.78f, o, t.trim2);
+            d.sideBox(sx, 0.27f, 0.25f, 0.62f, 1.75f, o, t.trim2());
+            d.sideBox(sx + o * 0.5f, 0.3f, 0.22f, 0.59f, 1.78f, o, t.trim2());
             d.sideBox(sx + o, 0.3f, 0.28f, 0.59f, 1.72f, o, 0xFFFFFFFF);
             for (int k = 0; k < 4; k++) {
                 float cz = 0.5f + k * 0.33f;
-                int col = k % 2 == 0 ? t.trim1 : SAKURA;
+                int col = k % 2 == 0 ? t.trim1() : t.accent();
                 d.sideDisc(sx + o * 2, 0.47f, cz, 0.085f, o, col, CAPSULE_BOTTOM);
             }
         }
 
         // Pastel stripes around the body.
-        stripe(d, 0.12f, 0.17f, t.trim1);
-        stripe(d, 0.18f, 0.205f, t.trim2);
+        stripe(d, 0.12f, 0.17f, t.trim1());
+        stripe(d, 0.18f, 0.205f, t.trim2());
 
         // Prize door: framed opening with a flap that swings out when a capsule drops.
-        d.box(0.1f, 0.24f, 1.995f, 0.6f, 0.6f, 2.01f, t.trim2);
+        d.box(0.1f, 0.24f, 1.995f, 0.6f, 0.6f, 2.01f, t.trim2());
         d.box(0.13f, 0.27f, 2.0f, 0.57f, 0.57f, 2.014f, DARK);
         d.pose.pushPose();
         d.pose.translate(0, 0.56f, 2.014f);
         d.pose.mulPose(Axis.XP.rotationDegrees(-Mth.sin(Mth.clamp(flap, 0, 1) * Mth.PI) * 65f));
-        d.box(0.14f, -0.24f, -0.004f, 0.56f, 0f, 0.006f, OFF_WHITE);
-        d.box(0.3f, -0.2f, 0.006f, 0.4f, -0.17f, 0.014f, t.trim1);
+        d.box(0.14f, -0.24f, -0.004f, 0.56f, 0f, 0.006f, t.edge());
+        d.box(0.3f, -0.2f, 0.006f, 0.4f, -0.17f, 0.014f, t.trim1());
         d.pose.popPose();
 
         // Control panel with a sloped top.
         float px0 = 0.66f, px1 = 1.94f, pz0 = 2.0f, pz1 = 2.2f;
-        d.box(px0, 0.5f, pz0, px1, 0.66f, pz1, t.trim1);
-        d.box(px0 - 0.01f, 0.48f, pz0, px1 + 0.01f, 0.5f, pz1 + 0.01f, t.trim1Dark);
-        d.quad(px0, 0.66f, pz1, px1, 0.66f, pz1, px1, 0.74f, pz0, px0, 0.74f, pz0, 0, 0.93f, 0.37f, WHITE);
-        d.quad(px0, 0.66f, pz0, px0, 0.66f, pz1, px0, 0.74f, pz0, px0, 0.74f, pz0, -1, 0, 0, WHITE);
-        d.quad(px1, 0.66f, pz1, px1, 0.66f, pz0, px1, 0.74f, pz0, px1, 0.74f, pz0, 1, 0, 0, WHITE);
+        d.box(px0, 0.5f, pz0, px1, 0.66f, pz1, t.trim1());
+        d.box(px0 - 0.01f, 0.48f, pz0, px1 + 0.01f, 0.5f, pz1 + 0.01f, t.trimDark());
+        d.quad(px0, 0.66f, pz1, px1, 0.66f, pz1, px1, 0.74f, pz0, px0, 0.74f, pz0, 0, 0.93f, 0.37f, t.body());
+        d.quad(px0, 0.66f, pz0, px0, 0.66f, pz1, px0, 0.74f, pz0, px0, 0.74f, pz0, -1, 0, 0, t.body());
+        d.quad(px1, 0.66f, pz1, px1, 0.66f, pz0, px1, 0.74f, pz0, px1, 0.74f, pz0, 1, 0, 0, t.body());
         // Joystick (leans the way the claw is going), drop button, small button.
         float jx = 0.98f, jz = 2.1f, jy = panelY(jz);
         d.cylinder(jx, jy - 0.005f, jy + 0.012f, jz, 0.05f, 10, DARK);
@@ -162,12 +154,12 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         d.pose.mulPose(Axis.ZP.rotationDegrees(-stickX * 18f));
         d.pose.mulPose(Axis.XP.rotationDegrees(stickZ * 18f));
         d.cylinder(0, 0, 0.13f, 0, 0.012f, 8, STEEL);
-        d.sphere(0, 0.15f, 0, 0.042f, SAKURA, SAKURA, null);
+        d.sphere(0, 0.15f, 0, 0.042f, t.accent(), t.accent(), null);
         d.pose.popPose();
         float bz = 2.09f;
-        d.cylinder(1.46f, panelY(bz) - 0.005f, panelY(bz) + 0.025f, bz, 0.065f, 14, OFF_WHITE);
-        d.cylinder(1.46f, panelY(bz), panelY(bz) + 0.045f, bz, 0.052f, 14, SAKURA);
-        d.cylinder(1.74f, panelY(bz) - 0.005f, panelY(bz) + 0.025f, bz, 0.035f, 10, t.trim2);
+        d.cylinder(1.46f, panelY(bz) - 0.005f, panelY(bz) + 0.025f, bz, 0.065f, 14, t.edge());
+        d.cylinder(1.46f, panelY(bz), panelY(bz) + 0.045f, bz, 0.052f, 14, t.accent());
+        d.cylinder(1.74f, panelY(bz) - 0.005f, panelY(bz) + 0.025f, bz, 0.035f, 10, t.trim2());
 
         // Coin slot, coin return and a little price display.
         d.box(1.08f, 0.26f, 1.995f, 1.42f, 0.44f, 2.01f, DARK);
@@ -177,7 +169,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         d.box(1.52f, 0.3f, 1.995f, 1.86f, 0.42f, 2.01f, DARK);
         d.lit(true);
         d.box(1.54f, 0.32f, 2.004f, 1.84f, 0.4f, 2.012f, 0xFF3C5A52);
-        for (int i = 0; i < 4; i++) d.box(1.57f + i * 0.07f, 0.34f, 2.008f, 1.62f + i * 0.07f, 0.38f, 2.014f, t.trim1);
+        for (int i = 0; i < 4; i++) d.box(1.57f + i * 0.07f, 0.34f, 2.008f, 1.62f + i * 0.07f, 0.38f, 2.014f, t.trim1());
         d.lit(false);
         // Speaker grille.
         for (int r = 0; r < 2; r++) {
@@ -201,7 +193,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- play field --------------------------------------------------------------
 
-    private static void drawPlayField(Draw d, Theme t) {
+    private static void drawPlayField(Draw d, ClawTheme t) {
         float fy = ClawLayout.FLOOR_Y, cx1 = ClawLayout.CHUTE_X1, cz0 = ClawLayout.CHUTE_Z0;
         // Checkered floor around the chute.
         int n = 8;
@@ -209,7 +201,7 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         for (int i = 0; i < n; i++) {
             for (int k = 0; k < n; k++) {
                 float x0 = i * cell, z0 = k * cell, x1 = x0 + cell, z1 = z0 + cell;
-                int col = ((i + k) & 1) == 0 ? t.floorA : t.floorB;
+                int col = ((i + k) & 1) == 0 ? t.floorA() : t.floorB();
                 if (x0 < cx1 && z1 > cz0) {
                     // cell touches the chute: draw only the parts outside the hole
                     if (z0 < cz0) d.box(x0, 0.72f, z0, x1, fy, cz0, col);
@@ -222,61 +214,61 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
         // Back wall: a pastel panel with soft polka dots.
         float bw = ClawLayout.WALL_MIN - 0.012f;
-        d.box(0.08f, fy, 0.02f, 1.92f, 1.76f, bw, t.back);
+        d.box(0.08f, fy, 0.02f, 1.92f, 1.76f, bw, t.back());
         for (int r = 0; r < 4; r++) {
             for (int k = 0; k < 7; k++) {
                 float dx = 0.2f + k * 0.26f + (r % 2) * 0.13f, dy = 0.95f + r * 0.2f;
                 if (dx > 1.85f) continue;
-                int col = (r + k) % 3 == 0 ? t.trim1 : ((r + k) % 3 == 1 ? t.trim2 : 0xFFFFFFFF);
+                int col = (r + k) % 3 == 0 ? t.trim1() : ((r + k) % 3 == 1 ? t.trim2() : 0xFFFFFFFF);
                 d.cylinderZ(dx, dy, bw, bw + 0.004f, 0.03f, 12, col);
             }
         }
-        d.box(0.08f, fy, bw, 1.92f, fy + 0.12f, bw + 0.004f, t.trim1);
+        d.box(0.08f, fy, bw, 1.92f, fy + 0.12f, bw + 0.004f, t.trim1());
 
         // Rim on top of the acrylic chute guard so it reads clearly.
         float gt = ClawLayout.CHUTE_GUARD_T, gy = fy + ClawLayout.CHUTE_GUARD_H;
-        d.box(cx1, gy - 0.012f, cz0 - gt, cx1 + gt, gy, ClawLayout.WALL_MAX, t.trim1);
-        d.box(ClawLayout.WALL_MIN, gy - 0.012f, cz0 - gt, cx1 + gt, gy, cz0, t.trim1);
+        d.box(cx1, gy - 0.012f, cz0 - gt, cx1 + gt, gy, ClawLayout.WALL_MAX, t.trim1());
+        d.box(ClawLayout.WALL_MIN, gy - 0.012f, cz0 - gt, cx1 + gt, gy, cz0, t.trim1());
         // Arrow decal on the floor pointing at the chute.
-        d.box(0.66f, fy, 1.6f, 0.8f, fy + 0.002f, 1.66f, t.trim2);
-        d.box(0.6f, fy, 1.56f, 0.66f, fy + 0.002f, 1.7f, t.trim2);
+        d.box(0.66f, fy, 1.6f, 0.8f, fy + 0.002f, 1.66f, t.trim2());
+        d.box(0.6f, fy, 1.56f, 0.66f, fy + 0.002f, 1.7f, t.trim2());
 
         // Corner posts.
         for (int i = 0; i < 4; i++) {
             float px = (i & 1) == 0 ? 0.04f : 1.96f, pz = (i & 2) == 0 ? 0.04f : 1.96f;
-            d.cylinder(px, 0.72f, 1.78f, pz, 0.045f, 10, WHITE);
+            d.cylinder(px, 0.72f, 1.78f, pz, 0.045f, 10, t.body());
         }
     }
 
     // ---- top cabinet ----------------------------------------------------------------
 
-    private static void drawTop(Draw d, Theme t, float time) {
-        d.box(0, 1.78f, 0, 2, 1.97f, 2, WHITE);
-        d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trim1Dark);
-        d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, WHITE);
-        d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, OFF_WHITE);
+    private static void drawTop(Draw d, ClawTheme t, float time) {
+        d.box(0, 1.78f, 0, 2, 1.97f, 2, t.body());
+        d.box(-0.012f, 1.97f, -0.012f, 2.012f, 1.985f, 2.012f, t.trimDark());
+        d.box(0.0f, 1.985f, 0.0f, 2.0f, 2.0f, 2.0f, t.body());
+        d.box(-0.012f, 1.765f, -0.012f, 2.012f, 1.78f, 2.012f, t.edge());
         // Ceiling with a light strip front and back.
-        d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, OFF_WHITE);
+        d.box(0.06f, 1.76f, 0.06f, 1.94f, 1.78f, 1.94f, t.edge());
         d.lit(true);
         d.box(0.12f, 1.752f, 1.84f, 1.88f, 1.762f, 1.9f, 0xFFFFFFF4);
         d.box(0.12f, 1.752f, 0.1f, 1.88f, 1.762f, 0.16f, 0xFFFFFFF4);
         d.lit(false);
 
         // Marquee on all four sides: trim bands with a row of chasing bulbs on the front.
-        d.box(0.03f, 1.81f, 1.996f, 1.97f, 1.96f, 2.008f, t.trim1);
-        d.box(0.03f, 1.86f, 2.0f, 1.97f, 1.91f, 2.012f, t.trim2);
-        d.box(0.03f, 1.81f, -0.008f, 1.97f, 1.96f, 0.004f, t.trim1);
-        d.box(-0.008f, 1.81f, 0.03f, 0.004f, 1.96f, 1.97f, t.trim1);
-        d.box(1.996f, 1.81f, 0.03f, 2.008f, 1.96f, 1.97f, t.trim1);
-        d.box(-0.009f, 1.86f, 0.03f, 0.005f, 1.91f, 1.97f, t.trim2);
-        d.box(1.995f, 1.86f, 0.03f, 2.009f, 1.91f, 1.97f, t.trim2);
+        d.box(0.03f, 1.81f, 1.996f, 1.97f, 1.96f, 2.008f, t.trim1());
+        d.box(0.03f, 1.86f, 2.0f, 1.97f, 1.91f, 2.012f, t.trim2());
+        d.box(0.03f, 1.81f, -0.008f, 1.97f, 1.96f, 0.004f, t.trim1());
+        d.box(-0.008f, 1.81f, 0.03f, 0.004f, 1.96f, 1.97f, t.trim1());
+        d.box(1.996f, 1.81f, 0.03f, 2.008f, 1.96f, 1.97f, t.trim1());
+        d.box(-0.009f, 1.86f, 0.03f, 0.005f, 1.91f, 1.97f, t.trim2());
+        d.box(1.995f, 1.86f, 0.03f, 2.009f, 1.91f, 1.97f, t.trim2());
         int bulbs = 12;
         int step = (int) (time / 3f);
         for (int i = 0; i < bulbs; i++) {
             float bx = 0.12f + i * (1.76f / (bulbs - 1));
             boolean on = (i + step) % 3 == 0;
             d.lit(on);
-            int col = on ? (i % 2 == 0 ? 0xFFFFFFFF : 0xFFFFE6EE) : (i % 2 == 0 ? OFF_WHITE : SAKURA);
+            int col = on ? (i % 2 == 0 ? 0xFFFFFFFF : 0xFFFFE6EE) : (i % 2 == 0 ? t.edge() : t.accent());
             d.sphere(bx, 1.885f, 2.016f, 0.018f, col, col, null);
         }
         d.lit(false);
@@ -285,13 +277,13 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
         d.box(0.985f, 1.88f, 2.02f, 1.015f, 1.925f, 2.026f, STEEL);
         d.box(0.965f, 1.855f, 2.02f, 0.98f, 1.885f, 2.026f, STEEL);
         d.box(1.02f, 1.855f, 2.02f, 1.035f, 1.885f, 2.026f, STEEL);
-        d.sphere(1.0f, 1.86f, 2.024f, 0.016f, SAKURA, CAPSULE_BOTTOM, null);
+        d.sphere(1.0f, 1.86f, 2.024f, 0.016f, t.accent(), CAPSULE_BOTTOM, null);
     }
 
     // ---- capsules -------------------------------------------------------------------
 
     private static void drawCapsules(Draw d, ClawMachineBlockEntity.ClientView v, BlockPos master, float pt,
-                                     float sx, float sz) {
+                                     float hx, float hy, float hz) {
         Quaternionf q = new Quaternionf();
         for (int i = 0; i < ClawLayout.PRIZE_SLOTS; i++) {
             if (!v.present[i]) continue;
@@ -299,8 +291,11 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
             float cy = Mth.lerp(pt, v.pby[i], v.by[i]);
             float cz = Mth.lerp(pt, v.pbz[i], v.bz[i]);
             if (i == v.held) {
-                cx += sx;
-                cz += sz;
+                // A held capsule is drawn locked into the drawn claw, so the two never drift apart.
+                float k = Mth.lerp(pt, v.pAttach, v.attach);
+                cx = Mth.lerp(k, cx, hx);
+                cy = Mth.lerp(k, cy, hy - ClawLayout.HEAD_BOTTOM - ClawLayout.CAPSULE_R - ClawLayout.HOLD_GAP);
+                cz = Mth.lerp(k, cz, hz);
             }
             v.pSpin[i].slerp(v.spin[i], pt, q);
             d.sphere(cx, cy, cz, ClawLayout.CAPSULE_R, 0xFF000000 | ClawLayout.capsuleColor(master, i), CAPSULE_BOTTOM, q);
@@ -309,17 +304,17 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
     // ---- gantry and claw --------------------------------------------------------------
 
-    private static void drawClaw(Draw d, Theme t, float x, float y, float z, float grip, float sx, float sz) {
+    private static void drawClaw(Draw d, ClawTheme t, float x, float y, float z, float grip, float sx, float sz) {
         float railY0 = 1.68f, railY1 = 1.72f;
         // Rails along the sides, cross bar riding on them, carriage riding on the cross bar.
         d.box(0.07f, railY0, 0.08f, 0.12f, railY1, 1.92f, METAL);
         d.box(1.88f, railY0, 0.08f, 1.93f, railY1, 1.92f, METAL);
         d.box(0.07f, railY0 + 0.04f, 0.08f, 0.12f, railY1 + 0.04f, 0.12f, STEEL);
-        d.box(0.07f, railY0 - 0.02f, z - 0.05f, 0.13f, railY1 + 0.01f, z + 0.05f, t.trim2);
-        d.box(1.87f, railY0 - 0.02f, z - 0.05f, 1.93f, railY1 + 0.01f, z + 0.05f, t.trim2);
+        d.box(0.07f, railY0 - 0.02f, z - 0.05f, 0.13f, railY1 + 0.01f, z + 0.05f, t.trim2());
+        d.box(1.87f, railY0 - 0.02f, z - 0.05f, 1.93f, railY1 + 0.01f, z + 0.05f, t.trim2());
         d.box(0.12f, railY0 - 0.015f, z - 0.025f, 1.88f, railY1 - 0.015f, z + 0.025f, METAL);
-        d.box(x - 0.075f, 1.62f, z - 0.065f, x + 0.075f, railY0 - 0.005f, z + 0.065f, WHITE);
-        d.box(x - 0.078f, 1.635f, z - 0.068f, x + 0.078f, 1.65f, z + 0.068f, t.trim1);
+        d.box(x - 0.075f, 1.62f, z - 0.065f, x + 0.075f, railY0 - 0.005f, z + 0.065f, t.body());
+        d.box(x - 0.078f, 1.635f, z - 0.068f, x + 0.078f, 1.65f, z + 0.068f, t.trim1());
 
         // Cable from the carriage down to the swaying head.
         float hx = x + sx, hz = z + sz;
@@ -331,28 +326,29 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
             d.box(Math.min(ax, bx) - 0.007f, by, Math.min(az, bz) - 0.007f, Math.max(ax, bx) + 0.007f, ay, Math.max(az, bz) + 0.007f, DARK);
         }
 
-        // Head: a short rounded drum with a pastel band.
-        d.cylinder(hx, y + 0.0f, y + 0.075f, hz, 0.062f, 12, METAL);
-        d.cylinder(hx, y + 0.03f, y + 0.048f, hz, 0.066f, 12, t.trim1);
-        d.cylinder(hx, y + 0.075f, y + 0.085f, hz, 0.03f, 10, STEEL);
-        d.cylinder(hx, y - ClawLayout.HEAD_BOTTOM, y + 0.002f, hz, 0.05f, 12, STEEL);
+        // Head: a short rounded drum with a pastel band. Its radius matches the physics.
+        float hr = ClawLayout.HEAD_R;
+        d.cylinder(hx, y + 0.0f, y + 0.075f, hz, hr, 14, METAL);
+        d.cylinder(hx, y + 0.03f, y + 0.048f, hz, hr + 0.004f, 14, t.trim1());
+        d.cylinder(hx, y + 0.075f, y + 0.088f, hz, 0.032f, 10, STEEL);
+        d.cylinder(hx, y - ClawLayout.HEAD_BOTTOM, y + 0.002f, hz, hr - 0.01f, 14, STEEL);
 
-        // Three two-part prongs. Open wide at grip 0, closed at grip 1.
-        float open = ClawLayout.prongAngle(grip);
-        float L = ClawLayout.PRONG_LEN;
+        // Three two-part prongs, drawn from the same points the physics uses: hinge, elbow, curled tip.
+        float hy = y - ClawLayout.HEAD_BOTTOM;
+        float[] p = d.scratch;
         for (int k = 0; k < 3; k++) {
-            d.pose.pushPose();
-            d.pose.translate(hx, y - ClawLayout.HEAD_BOTTOM, hz);
-            d.pose.mulPose(Axis.YP.rotationDegrees(k * 120f + 30f));
-            d.pose.translate(0, 0, ClawLayout.PRONG_HINGE);
-            d.cylinder(0, -0.012f, 0.012f, 0, 0.016f, 8, t.trim1Dark);  // hinge
-            d.pose.mulPose(Axis.XP.rotationDegrees(-open));
-            d.box(-0.011f, -L * 0.6f, -0.011f, 0.011f, 0.0f, 0.011f, METAL);
-            d.pose.translate(0, -L * 0.6f, 0);
-            d.pose.mulPose(Axis.XP.rotationDegrees(14f));
-            d.box(-0.01f, -L * 0.42f, -0.01f, 0.01f, 0.004f, 0.01f, METAL);
-            d.box(-0.013f, -L * 0.42f - 0.012f, -0.045f, 0.013f, -L * 0.42f + 0.008f, 0.01f, STEEL);
-            d.pose.popPose();
+            ClawLayout.prongPoints(k, grip, p);
+            float th = (float) Math.toRadians(k * 120f + 30f);
+            float hgx = hx + ClawLayout.PRONG_HINGE * Mth.sin(th), hgz = hz + ClawLayout.PRONG_HINGE * Mth.cos(th);
+            float ex = hx + p[0], ey = y + p[1], ez = hz + p[2];
+            float tx = hx + p[3], ty = y + p[4], tz = hz + p[5];
+            // hinge knuckle
+            d.cylinder(hgx, hy - 0.014f, hy + 0.01f, hgz, 0.017f, 8, t.trimDark());
+            d.segment(hgx, hy, hgz, ex, ey, ez, 0.013f, th, METAL);
+            d.segment(ex, ey, ez, tx, ty, tz, 0.011f, th, METAL);
+            // elbow joint and a rubber tip pad
+            d.cylinder(ex, ey - 0.012f, ey + 0.012f, ez, 0.014f, 8, STEEL);
+            d.segment(tx + (ex - tx) * 0.22f, ty + (ey - ty) * 0.22f, tz + (ez - tz) * 0.22f, tx, ty, tz, 0.0135f, th, t.trimDark());
         }
     }
 
@@ -390,10 +386,13 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
     private static final class Draw {
         final PoseStack pose;
         final VertexConsumer vc;
-        final int baseLight, overlay;
+        final int baseLight, overlay, lod;
+        final float[] scratch = new float[6];
+        final float[] corners = new float[12];
         int light;
 
-        Draw(PoseStack pose, VertexConsumer vc, int light, int overlay) {
+        Draw(PoseStack pose, VertexConsumer vc, int light, int overlay, int lod) {
+            this.lod = lod;
             this.pose = pose;
             this.vc = vc;
             this.baseLight = light;
@@ -457,17 +456,20 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
             }
         }
 
-        /** Emits a quad, flipping the winding if needed so it faces along the given normal. */
+        /** Emits a quad, flipping the winding if needed so it faces along the given normal. Allocation free. */
         void quad(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
                   float dx, float dy, float dz, float nx, float ny, float nz, int argb) {
-            Vector3f e1 = new Vector3f(cx - ax, cy - ay, cz - az);
-            Vector3f e2 = new Vector3f(dx - bx, dy - by, dz - bz);
-            Vector3f cr = e1.cross(e2);
-            if (cr.lengthSquared() < 1e-14f) {
+            float e1x = cx - ax, e1y = cy - ay, e1z = cz - az;
+            float e2x = dx - bx, e2y = dy - by, e2z = dz - bz;
+            float crx = e1y * e2z - e1z * e2y, cry = e1z * e2x - e1x * e2z, crz = e1x * e2y - e1y * e2x;
+            if (crx * crx + cry * cry + crz * crz < 1e-14f) {
                 // Degenerate diagonal (triangle): fall back to the first edge pair.
-                cr = new Vector3f(bx - ax, by - ay, bz - az).cross(new Vector3f(cx - ax, cy - ay, cz - az));
+                float fx = bx - ax, fy = by - ay, fz = bz - az;
+                crx = fy * e1z - fz * e1y;
+                cry = fz * e1x - fx * e1z;
+                crz = fx * e1y - fy * e1x;
             }
-            if (cr.x * nx + cr.y * ny + cr.z * nz < 0) {
+            if (crx * nx + cry * ny + crz * nz < 0) {
                 vertex(ax, ay, az, 0, 0, nx, ny, nz, argb);
                 vertex(dx, dy, dz, 0, 1, nx, ny, nz, argb);
                 vertex(cx, cy, cz, 1, 1, nx, ny, nz, argb);
@@ -480,6 +482,46 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
             }
         }
 
+        /**
+         * A square bar of half-width {@code w} from point a to point b. {@code th} is the prong's heading
+         * around the claw, used to keep the bar's flat faces turned toward the center.
+         */
+        void segment(float ax, float ay, float az, float bx, float by, float bz, float w, float th, int argb) {
+            float lx = bx - ax, ly = by - ay, lz = bz - az;
+            float len = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
+            if (len < 1e-5f) return;
+            lx /= len;
+            ly /= len;
+            lz /= len;
+            // side axis: horizontal, perpendicular to the prong's plane
+            float sx = Mth.cos(th), sz = -Mth.sin(th);
+            // face axis: side x along
+            float fx = ly * sz, fy = lz * sx - lx * sz, fz = -ly * sx;
+            float fl = (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
+            if (fl < 1e-5f) return;
+            fx /= fl;
+            fy /= fl;
+            fz /= fl;
+            float[] c = corners;
+            for (int i = 0; i < 4; i++) {
+                float u = (i == 1 || i == 2) ? w : -w, v = i >= 2 ? w : -w;
+                c[i * 3] = sx * u + fx * v;
+                c[i * 3 + 1] = fy * v;
+                c[i * 3 + 2] = sz * u + fz * v;
+            }
+            for (int i = 0; i < 4; i++) {
+                int j = (i + 1) & 3;
+                float nx = c[i * 3] + c[j * 3], ny = c[i * 3 + 1] + c[j * 3 + 1], nz = c[i * 3 + 2] + c[j * 3 + 2];
+                quad(ax + c[i * 3], ay + c[i * 3 + 1], az + c[i * 3 + 2], ax + c[j * 3], ay + c[j * 3 + 1], az + c[j * 3 + 2],
+                        bx + c[j * 3], by + c[j * 3 + 1], bz + c[j * 3 + 2], bx + c[i * 3], by + c[i * 3 + 1], bz + c[i * 3 + 2],
+                        nx, ny, nz, argb);
+            }
+            quad(ax + c[0], ay + c[1], az + c[2], ax + c[3], ay + c[4], az + c[5], ax + c[6], ay + c[7], az + c[8],
+                    ax + c[9], ay + c[10], az + c[11], -lx, -ly, -lz, argb);
+            quad(bx + c[0], by + c[1], bz + c[2], bx + c[3], by + c[4], bz + c[5], bx + c[6], by + c[7], bz + c[8],
+                    bx + c[9], by + c[10], bz + c[11], lx, ly, lz, argb);
+        }
+
         void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz, int argb) {
             vc.addVertex(pose.last(), x, y, z).setColor(argb).setUv(u, v).setOverlay(overlay).setLight(light)
                     .setNormal(pose.last(), nx, ny, nz);
@@ -487,37 +529,72 @@ public class ClawMachineRenderer implements BlockEntityRenderer<ClawMachineBlock
 
         /**
          * A two-tone sphere (top color over bottom color, with a thin seam), turned by {@code rot}. The
-         * normals follow the turn so the shading stays right.
+         * normals follow the turn so the shading stays right. Uses a unit mesh built once per detail level.
          */
         void sphere(float cx, float cy, float cz, float r, int topColor, int bottomColor, Quaternionf rot) {
             pose.pushPose();
             pose.translate(cx, cy, cz);
             if (rot != null) pose.mulPose(rot);
-            int stacks = r > 0.05f ? 10 : 6, slices = r > 0.05f ? 16 : 8;
+            boolean big = r > 0.05f;
+            int level = Math.min(2, lod + (big ? 0 : 1));
+            SphereMesh m = SphereMesh.LEVELS[level];
+            boolean seam = big && topColor != bottomColor && lod < 2;
+            float[] v = m.verts;
+            for (int q = 0; q < m.quads; q++) {
+                int o = q * 15;
+                int band = m.band[q];
+                int color = band < 0 ? topColor : (band > 0 ? bottomColor : (seam ? CAPSULE_SEAM : bottomColor));
+                quad(v[o] * r, v[o + 1] * r, v[o + 2] * r, v[o + 3] * r, v[o + 4] * r, v[o + 5] * r,
+                        v[o + 6] * r, v[o + 7] * r, v[o + 8] * r, v[o + 9] * r, v[o + 10] * r, v[o + 11] * r,
+                        v[o + 12], v[o + 13], v[o + 14], color);
+            }
+            pose.popPose();
+        }
+    }
+
+    /**
+     * Unit sphere quads (four corners and a face normal each, 15 floats). {@code band} is -1 for the top
+     * half, 1 for the bottom half and 0 for the thin seam strip just under the equator.
+     */
+    private static final class SphereMesh {
+        static final SphereMesh[] LEVELS = {new SphereMesh(10, 16), new SphereMesh(6, 10), new SphereMesh(4, 8)};
+
+        final float[] verts;
+        final int[] band;
+        final int quads;
+
+        SphereMesh(int stacks, int slices) {
+            int seamRows = stacks % 2 == 0 ? 1 : 0;
+            quads = stacks * slices + seamRows * slices;
+            verts = new float[quads * 15];
+            band = new int[quads];
+            int q = 0;
             for (int i = 0; i < stacks; i++) {
                 float t0 = Mth.PI * i / stacks, t1 = Mth.PI * (i + 1) / stacks;
-                int color = i < stacks / 2 ? topColor : bottomColor;
                 for (int j = 0; j < slices; j++) {
                     float p0 = Mth.TWO_PI * j / slices, p1 = Mth.TWO_PI * (j + 1) / slices;
                     float[] a = sph(t0, p0), b = sph(t0, p1), c = sph(t1, p1), e = sph(t1, p0);
                     float[] n = sph((t0 + t1) / 2, (p0 + p1) / 2);
-                    if (r > 0.05f && i == stacks / 2 && topColor != bottomColor) {
-                        // seam band is thin: squash it toward the equator
-                        float sq = 0.35f;
-                        float[] e2 = lerp3(a, e, sq), c2 = lerp3(b, c, sq);
-                        quadS(a, b, c2, e2, n, r, CAPSULE_SEAM);
-                        quadS(e2, c2, c, e, n, r, bottomColor);
-                        continue;
+                    if (seamRows > 0 && i == stacks / 2) {
+                        // The seam is a thin band squashed toward the equator, then the rest of the row.
+                        float[] e2 = lerp3(a, e, 0.35f), c2 = lerp3(b, c, 0.35f);
+                        put(q++, a, b, c2, e2, n, 0);
+                        put(q++, e2, c2, c, e, n, 1);
+                    } else {
+                        put(q++, a, b, c, e, n, i < stacks / 2 ? -1 : 1);
                     }
-                    quadS(a, b, c, e, n, r, color);
                 }
             }
-            pose.popPose();
         }
 
-        private void quadS(float[] a, float[] b, float[] c, float[] e, float[] n, float r, int color) {
-            quad(a[0] * r, a[1] * r, a[2] * r, b[0] * r, b[1] * r, b[2] * r,
-                    c[0] * r, c[1] * r, c[2] * r, e[0] * r, e[1] * r, e[2] * r, n[0], n[1], n[2], color);
+        private void put(int q, float[] a, float[] b, float[] c, float[] e, float[] n, int bandOf) {
+            int o = q * 15;
+            System.arraycopy(a, 0, verts, o, 3);
+            System.arraycopy(b, 0, verts, o + 3, 3);
+            System.arraycopy(c, 0, verts, o + 6, 3);
+            System.arraycopy(e, 0, verts, o + 9, 3);
+            System.arraycopy(n, 0, verts, o + 12, 3);
+            band[q] = bandOf;
         }
 
         private static float[] lerp3(float[] p, float[] q, float t) {

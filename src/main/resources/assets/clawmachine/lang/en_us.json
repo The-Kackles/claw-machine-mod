@@ -30,5 +30,14 @@
   "message.clawmachine.won": "You won a capsule! It popped out of the prize door.",
   "message.clawmachine.slipped": "So close! It slipped.",
   "message.clawmachine.missed": "Missed!",
-  "message.clawmachine.opened": "You got %sx %s!"
+  "message.clawmachine.opened": "You got %sx %s!",
+  "gui.clawmachine.theme": "Color",
+  "gui.clawmachine.theme_tip": "Click for the next color scheme, Shift-click for the previous one",
+  "theme.clawmachine.mint": "Mint",
+  "theme.clawmachine.sakura": "Sakura",
+  "theme.clawmachine.sky": "Sky",
+  "theme.clawmachine.lavender": "Lavender",
+  "theme.clawmachine.peach": "Peach",
+  "theme.clawmachine.lemon": "Lemon",
+  "theme.clawmachine.night": "Night"
 }

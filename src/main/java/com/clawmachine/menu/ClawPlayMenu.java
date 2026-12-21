@@ -26,7 +26,7 @@ public class ClawPlayMenu extends AbstractContainerMenu {
     private final boolean freePlay;
 
     public ClawPlayMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
-        this(id, null, new SimpleContainer(1), new SimpleContainerData(6), readFree(buf));
+        this(id, null, new SimpleContainer(1), new SimpleContainerData(7), readFree(buf));
     }
 
     public ClawPlayMenu(int id, Inventory inv, ClawMachineBlockEntity be) {

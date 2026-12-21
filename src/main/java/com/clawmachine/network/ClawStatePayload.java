@@ -10,16 +10,22 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Server -> nearby clients: where the claw is and where each capsule is. It never says what is inside
- * a capsule. {@code positions} holds x, y, z for every slot (only slots in {@code mask} are sent).
+ * a capsule. {@code mask} lists the capsules in the machine; {@code changed} lists those whose position
+ * is included in {@code positions} (x, y, z per slot). Capsules that did not move are left out, so a
+ * resting machine sends almost nothing.
  */
-public record ClawStatePayload(BlockPos pos, int phase, float x, float y, float z, float grip, int held, int mask,
-                               float[] positions) implements CustomPacketPayload {
+public record ClawStatePayload(BlockPos pos, int phase, float x, float y, float z, float grip, int held, int theme,
+                               long mask, long changed, float[] positions) implements CustomPacketPayload {
     public static final Type<ClawStatePayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(ClawMachineMod.MODID, "state"));
 
     private static final int N = ClawLayout.PRIZE_SLOTS;
     /** Capsule positions travel as shorts in 1/8000ths of a block (local coordinates stay within 0..2). */
     private static final float SCALE = 8000f;
+
+    public static short quantize(float v) {
+        return (short) Math.round(Math.max(-4f, Math.min(4f, v)) * SCALE);
+    }
 
     public static final StreamCodec<ByteBuf, ClawStatePayload> CODEC = new StreamCodec<>() {
         @Override
@@ -28,13 +34,15 @@ public record ClawStatePayload(BlockPos pos, int phase, float x, float y, float 
             int phase = buf.readByte();
             float x = buf.readFloat(), y = buf.readFloat(), z = buf.readFloat(), grip = buf.readFloat();
             int held = buf.readByte();
-            int mask = buf.readInt();
+            int theme = buf.readByte();
+            long mask = buf.readLong();
+            long changed = buf.readLong() & mask;
             float[] p = new float[N * 3];
             for (int i = 0; i < N; i++) {
-                if ((mask & (1 << i)) == 0) continue;
+                if ((changed & (1L << i)) == 0) continue;
                 for (int k = 0; k < 3; k++) p[i * 3 + k] = buf.readShort() / SCALE;
             }
-            return new ClawStatePayload(pos, phase, x, y, z, grip, held, mask, p);
+            return new ClawStatePayload(pos, phase, x, y, z, grip, held, theme, mask, changed, p);
         }
 
         @Override
@@ -46,13 +54,13 @@ public record ClawStatePayload(BlockPos pos, int phase, float x, float y, float 
             buf.writeFloat(s.z());
             buf.writeFloat(s.grip());
             buf.writeByte(s.held());
-            buf.writeInt(s.mask());
+            buf.writeByte(s.theme());
+            long changed = s.changed() & s.mask();
+            buf.writeLong(s.mask());
+            buf.writeLong(changed);
             for (int i = 0; i < N; i++) {
-                if ((s.mask() & (1 << i)) == 0) continue;
-                for (int k = 0; k < 3; k++) {
-                    float v = Math.max(-4f, Math.min(4f, s.positions()[i * 3 + k]));
-                    buf.writeShort(Math.round(v * SCALE));
-                }
+                if ((changed & (1L << i)) == 0) continue;
+                for (int k = 0; k < 3; k++) buf.writeShort(quantize(s.positions()[i * 3 + k]));
             }
         }
     };

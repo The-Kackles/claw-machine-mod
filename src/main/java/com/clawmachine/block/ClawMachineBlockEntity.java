@@ -3,6 +3,7 @@ package com.clawmachine.block;
 import com.clawmachine.CapsulePhysics;
 import com.clawmachine.ClawConfig;
 import com.clawmachine.ClawLayout;
+import com.clawmachine.ClawTheme;
 import com.clawmachine.ModRegistry;
 import com.clawmachine.menu.ClawOwnerMenu;
 import com.clawmachine.menu.ClawPlayMenu;
@@ -64,6 +65,8 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     private boolean infinite;
     private int totalPlays;
     private int totalWins;
+    /** Color scheme index into {@link ClawTheme#ALL}; -1 means the machine's default. */
+    private int theme = -1;
 
     // ---- claw state: authoritative on the server, mirrored on clients ----
     private Phase phase = Phase.IDLE;
@@ -88,6 +91,11 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     private float slipY;
     private int clackCooldown;
     private boolean dirty;
+    /** Set when the prize slots change, so capsules are only reconciled when needed. */
+    private boolean prizesChanged = true;
+    /** What each client was last told, in the payload's fixed-point units, so only moved capsules are sent. */
+    private final short[] sent = new short[N * 3];
+    private long sentMask;
 
     // ---- client-side display state (smoothed) ----
     public final ClientView view = new ClientView();
@@ -102,6 +110,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                 case 3 -> infinite ? 1 : 0;
                 case 4 -> phase == Phase.MOVING ? (timer + 19) / 20 : -1;
                 case 5 -> isAdmin() ? 1 : 0;
+                case 6 -> getTheme();
                 default -> 0;
             };
         }
@@ -110,17 +119,21 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         public void set(int index, int value) {
             if (index == 0) setWinChance(value);
             if (index == 3) setInfinite(value != 0);
+            if (index == 6) setTheme(value);
         }
 
         @Override
         public int getCount() {
-            return 6;
+            return 7;
         }
     };
 
     public ClawMachineBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistry.CLAW_MACHINE_BE.get(), pos, state);
-        prizes.addListener(c -> setChanged());
+        prizes.addListener(c -> {
+            setChanged();
+            prizesChanged = true;
+        });
         price.addListener(c -> setChanged());
         earnings.addListener(c -> setChanged());
     }
@@ -173,6 +186,19 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         setChanged();
     }
 
+    public int getTheme() {
+        if (theme < 0) return isAdmin() ? ClawTheme.ADMIN_DEFAULT : ClawTheme.NORMAL_DEFAULT;
+        return Math.floorMod(theme, ClawTheme.ALL.length);
+    }
+
+    public void setTheme(int value) {
+        int t = Math.floorMod(value, ClawTheme.ALL.length);
+        if (t == getTheme() && theme >= 0) return;
+        theme = t;
+        setChanged();
+        dirty = true;
+    }
+
     private static int clampChance(int v) {
         int min = ClawConfig.SPEC.isLoaded() ? ClawConfig.MIN_WIN_CHANCE.get() : 5;
         int max = ClawConfig.SPEC.isLoaded() ? ClawConfig.MAX_WIN_CHANCE.get() : 100;
@@ -208,12 +234,32 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
             timer = PLAY_SECONDS * 20;
             setPhase(Phase.MOVING);
         }
+        standAtControls(p);
         boolean free = isOwner(p);
         p.openMenu(new SimpleMenuProvider((id, inv, pl) -> new ClawPlayMenu(id, inv, this),
                 Component.translatable("container.clawmachine.play", ownerName)), buf -> {
             buf.writeBlockPos(worldPosition);
             buf.writeBoolean(free);
         });
+    }
+
+    /**
+     * Moves the player to the spot in front of the controls, looking down into the machine, so every game
+     * is seen from the same angle. Skipped when that spot is blocked or far from where they stand.
+     */
+    private void standAtControls(ServerPlayer p) {
+        if (!(level instanceof ServerLevel sl)) return;
+        Vec3 feet = local(1.0, 0, 2.95);
+        if (p.position().distanceToSqr(feet) > 16) return;
+        if (!sl.noCollision(p, p.getDimensions(p.getPose()).makeBoundingBox(feet))) return;
+        Vec3 eye = feet.add(0, p.getEyeHeight(), 0);
+        Vec3 look = local(1.0, 1.05, 1.05).subtract(eye);
+        float yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
+        float pitch = (float) Math.toDegrees(-Math.atan2(look.y, Math.hypot(look.x, look.z)));
+        p.stopRiding();
+        p.setDeltaMovement(Vec3.ZERO);
+        p.teleportTo(sl, feet.x, feet.y, feet.z, yaw, pitch);
+        p.setYHeadRot(yaw);
     }
 
     /** Called when a player's play screen closes. */
@@ -285,7 +331,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         if (level == null) return;
         if (player != null && sessionPlayer() == null) endSession();
         if (clackCooldown > 0) clackCooldown--;
-        reconcileCapsules();
+        if (prizesChanged || needsScatter) reconcileCapsules();
 
         float oldX = clawX, oldY = clawY, oldZ = clawZ, oldGrip = grip;
         switch (phase) {
@@ -336,9 +382,11 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                 }
             }
             case GRAB -> {
-                grip = Math.min(1, grip + 0.075f);
-                if (physics.held < 0 && grip >= 0.55f && !grabbedThisRound) tryTakeHold();
-                if (grip >= 1 && phaseTicks >= 16) {
+                // Prongs close fully on nothing, but stop snug around a capsule they caught.
+                float target = physics.held >= 0 ? ClawLayout.HOLD_GRIP : 1;
+                grip = Math.min(target, grip + 0.06f);
+                if (physics.held < 0 && grip >= ClawLayout.TAKE_GRIP && !grabbedThisRound) tryTakeHold();
+                if (grip >= target - 1e-4f && phaseTicks >= 16) {
                     slipY = clawY + (ClawLayout.CLAW_TOP_Y - clawY) * (0.15f + level.random.nextFloat() * 0.7f);
                     setPhase(Phase.ASCEND);
                 }
@@ -347,7 +395,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                 velY = Math.min(LIFT_SPEED, velY + VERTICAL_ACCEL);
                 clawY = Math.min(ClawLayout.CLAW_TOP_Y, clawY + velY);
                 // A losing claw goes a little limp on the way up.
-                if (!won) grip = Math.max(0.78f, grip - 0.02f);
+                if (!won && physics.held >= 0) grip = Math.max(ClawLayout.HOLD_GRIP * 0.7f, grip - 0.006f);
                 if (physics.held >= 0 && !won && clawY >= slipY) {
                     int h = physics.held;
                     physics.release();
@@ -374,7 +422,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
 
         // Keep the held capsule cradled under the claw.
         if (physics.held >= 0) {
-            physics.carry(clawX, clawY - ClawLayout.HEAD_BOTTOM - ClawLayout.CAPSULE_R * 0.92f, clawZ, 0.35f);
+            physics.carry(clawX, clawY - ClawLayout.HEAD_BOTTOM - ClawLayout.CAPSULE_R - ClawLayout.HOLD_GAP, clawZ, 0.35f);
         }
         physics.setClaw(true, clawX, clawY, clawZ, clawX - oldX, clawY - oldY, clawZ - oldZ, grip);
         boolean simulated = physics.isAwake();
@@ -407,6 +455,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     /** Adds capsules for newly loaded prizes and removes those whose prize the owner took out. */
     private void reconcileCapsules() {
         if (level == null) return;
+        prizesChanged = false;
         for (int i = 0; i < N; i++) {
             boolean has = !prizes.getItem(i).isEmpty();
             if (needsScatter) physics.present[i] = false;
@@ -433,11 +482,19 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         physics.held = best;
         physics.wake();
         grabbedThisRound = true;
-        int chance = getWinChance();
-        float off = (float) Math.hypot(physics.x[best] - clawX, physics.z[best] - clawZ);
-        if (off > ClawLayout.PERFECT_RANGE) chance = Math.max(1, chance / 2);
-        won = level.random.nextInt(100) < chance;
+        won = rollWin(getWinChance(), (float) Math.hypot(physics.x[best] - clawX, physics.z[best] - clawZ), level.random.nextInt(100));
         sound(SoundEvents.WOOD_HIT, 1.9F, 0.5F);
+    }
+
+    /**
+     * Whether a grab holds all the way to the chute. 100% always holds. Below that, a capsule caught near
+     * the edge of the claw is a bit harder to keep: the chance eases down to 60% of the setting there.
+     */
+    static boolean rollWin(int chance, float offCenter, int roll) {
+        if (chance >= 100) return true;
+        float edge = Math.max(0, offCenter - ClawLayout.PERFECT_RANGE) / (CapsulePhysics.CAGE_R - ClawLayout.PERFECT_RANGE);
+        float scaled = chance * (1 - 0.4f * Math.min(1, edge));
+        return roll < Math.max(1, Math.round(scaled));
     }
 
     /** Eases the claw toward a spot; returns true once it is there. */
@@ -531,22 +588,55 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
 
     // ---- sync --------------------------------------------------------------
 
+    /** Everything, for a client that has nothing yet (chunk load). */
     private ClawStatePayload snapshot() {
-        int mask = 0;
+        long mask = 0;
         float[] pos = new float[N * 3];
         for (int i = 0; i < N; i++) {
             if (!physics.present[i]) continue;
-            mask |= 1 << i;
+            mask |= 1L << i;
             pos[i * 3] = physics.x[i];
             pos[i * 3 + 1] = physics.y[i];
             pos[i * 3 + 2] = physics.z[i];
         }
-        return new ClawStatePayload(worldPosition, phase.ordinal(), clawX, clawY, clawZ, grip, physics.held, mask, pos);
+        return new ClawStatePayload(worldPosition, phase.ordinal(), clawX, clawY, clawZ, grip, physics.held, getTheme(),
+                mask, mask, pos);
     }
+
+    /** Only the capsules that moved since the last update, which is usually none or a handful. */
+    private ClawStatePayload delta() {
+        long mask = 0, changed = 0;
+        float[] pos = new float[N * 3];
+        for (int i = 0; i < N; i++) {
+            if (!physics.present[i]) continue;
+            long bit = 1L << i;
+            mask |= bit;
+            short qx = ClawStatePayload.quantize(physics.x[i]);
+            short qy = ClawStatePayload.quantize(physics.y[i]);
+            short qz = ClawStatePayload.quantize(physics.z[i]);
+            int o = i * 3;
+            boolean moved = (sentMask & bit) == 0 || Math.abs(qx - sent[o]) > MIN_SEND_STEP
+                    || Math.abs(qy - sent[o + 1]) > MIN_SEND_STEP || Math.abs(qz - sent[o + 2]) > MIN_SEND_STEP;
+            if (!moved) continue;
+            changed |= bit;
+            pos[o] = physics.x[i];
+            pos[o + 1] = physics.y[i];
+            pos[o + 2] = physics.z[i];
+            sent[o] = qx;
+            sent[o + 1] = qy;
+            sent[o + 2] = qz;
+        }
+        sentMask = mask;
+        return new ClawStatePayload(worldPosition, phase.ordinal(), clawX, clawY, clawZ, grip, physics.held, getTheme(),
+                mask, changed, pos);
+    }
+
+    /** Capsule moves smaller than this (in 1/8000 block) are not worth a packet; clients smooth anyway. */
+    private static final int MIN_SEND_STEP = 6;
 
     private void sync() {
         if (level instanceof ServerLevel sl) {
-            PacketDistributor.sendToPlayersTrackingChunk(sl, new ChunkPos(worldPosition), snapshot());
+            PacketDistributor.sendToPlayersTrackingChunk(sl, new ChunkPos(worldPosition), delta());
         }
     }
 
@@ -586,9 +676,12 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         public final Quaternionf[] spin = new Quaternionf[N];
         public final Quaternionf[] pSpin = new Quaternionf[N];
         public int held = -1;
+        /** 0..1: how far the held capsule has been pulled into the drawn claw. */
+        public float attach, pAttach;
         /** Counts down after a capsule drops through the prize door; the door flap swings. */
         public int flap, pFlap;
         private boolean snapped;
+        private final Quaternionf roll = new Quaternionf();
 
         ClientView() {
             for (int i = 0; i < N; i++) {
@@ -598,16 +691,21 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
             }
         }
 
+        /** Color scheme index, as the server last said. */
+        public int theme = -1;
+
         void receive(ClawStatePayload s) {
+            theme = s.theme();
             tx = s.x();
             ty = s.y();
             tz = s.z();
             tGrip = s.grip();
+            if (s.held() != held) attach = pAttach = 0;
             held = s.held();
             float[] p = s.positions();
             for (int i = 0; i < N; i++) {
-                targetPresent[i] = (s.mask() & (1 << i)) != 0;
-                if (targetPresent[i]) {
+                targetPresent[i] = (s.mask() & (1L << i)) != 0;
+                if ((s.changed() & (1L << i)) != 0) {
                     tbx[i] = p[i * 3];
                     tby[i] = p[i * 3 + 1];
                     tbz[i] = p[i * 3 + 2];
@@ -637,6 +735,8 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
             pSwayZ = swayZ;
             pFlap = flap;
             if (flap > 0) flap--;
+            pAttach = attach;
+            attach = held >= 0 ? Math.min(1, attach + 0.2f) : 0;
 
             x += (tx - x) * FOLLOW;
             y += (ty - y) * FOLLOW;
@@ -681,7 +781,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
                 // Roll: a ball moving sideways turns about the horizontal axis perpendicular to its motion.
                 float dist = (float) Math.sqrt(mx * mx + mz * mz);
                 if (dist > 1e-4f && i != held) {
-                    spin[i].premul(new Quaternionf().rotateAxis(dist / R, mz / dist, 0, -mx / dist));
+                    spin[i].premul(roll.identity().rotateAxis(dist / R, mz / dist, 0, -mx / dist));
                     spin[i].normalize();
                 }
             }
@@ -725,6 +825,7 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         tag.putBoolean("Infinite", infinite);
         tag.putInt("Plays", totalPlays);
         tag.putInt("Wins", totalWins);
+        tag.putInt("Theme", theme);
         tag.put("Capsules", physics.save());
     }
 
@@ -740,6 +841,8 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         infinite = tag.getBoolean("Infinite");
         totalPlays = tag.getInt("Plays");
         totalWins = tag.getInt("Wins");
+        theme = tag.contains("Theme") ? tag.getInt("Theme") : -1;
+        prizesChanged = true;
         needsScatter = !physics.load(tag, "Capsules");
         // A claw caught mid-game when the world was saved just goes home.
         phase = Phase.IDLE;
@@ -755,13 +858,14 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         ClawStatePayload s = snapshot();
-        tag.putInt("Mask", s.mask());
+        tag.putLong("Mask", s.mask());
         tag.putInt("Phase", s.phase());
         tag.putFloat("X", s.x());
         tag.putFloat("Y", s.y());
         tag.putFloat("Z", s.z());
         tag.putFloat("Grip", s.grip());
         tag.putInt("Held", s.held());
+        tag.putInt("Theme", s.theme());
         float[] p = s.positions();
         int[] packed = new int[p.length];
         for (int i = 0; i < p.length; i++) packed[i] = Float.floatToIntBits(p[i]);
@@ -774,7 +878,8 @@ public class ClawMachineBlockEntity extends BlockEntity implements CapsulePhysic
         int[] packed = tag.getIntArray("Pos");
         float[] p = new float[N * 3];
         for (int i = 0; i < Math.min(packed.length, p.length); i++) p[i] = Float.intBitsToFloat(packed[i]);
+        long mask = tag.getLong("Mask");
         applyState(new ClawStatePayload(worldPosition, tag.getInt("Phase"), tag.getFloat("X"), tag.getFloat("Y"),
-                tag.getFloat("Z"), tag.getFloat("Grip"), tag.getInt("Held"), tag.getInt("Mask"), p));
+                tag.getFloat("Z"), tag.getFloat("Grip"), tag.getInt("Held"), tag.getInt("Theme"), mask, mask, p));
     }
 }

@@ -18,13 +18,16 @@ public final class CapsulePhysics {
     public static final int N = ClawLayout.PRIZE_SLOTS;
     private static final float R = ClawLayout.CAPSULE_R;
 
-    /** Radius of the flat underside of the claw head. */
-    public static final float HEAD_R = 0.062f;
+    private static final float HEAD_R = ClawLayout.HEAD_R;
+    /** Tangential speed kept per contact between two capsules: lets them rest in the hollows of a pile. */
+    private static final float BALL_FRICTION = 0.8f;
     private static final int SUBSTEPS = 4;
     private static final int ITERATIONS = 2;
     private static final float GRAVITY = 0.04f;
     private static final float BOUNCE_BALL = 0.3f;
     private static final float BOUNCE_WALL = 0.25f;
+    /** Impacts slower than this don't bounce at all. */
+    private static final float BOUNCE_MIN = 0.03f;
     /** Horizontal speed kept per substep while resting on something (rolling resistance). */
     private static final float ROLL_KEEP = 0.95f;
     private static final float MAX_SPEED = 0.4f;
@@ -41,6 +44,9 @@ public final class CapsulePhysics {
                     ClawLayout.CHUTE_X1 + ClawLayout.CHUTE_GUARD_T, ClawLayout.FLOOR_Y + ClawLayout.CHUTE_GUARD_H, ClawLayout.CHUTE_Z0},
     };
 
+    /** Index in {@link #SOLIDS} of the first chute guard wall. */
+    private static final int GUARD_START = 2;
+
     public final float[] x = new float[N], y = new float[N], z = new float[N];
     public final float[] vx = new float[N], vy = new float[N], vz = new float[N];
     public final boolean[] present = new boolean[N];
@@ -50,11 +56,15 @@ public final class CapsulePhysics {
     private boolean awake = true;
     private int stillTicks;
     private final boolean[] resting = new boolean[N];
+    private final float[] lastX = new float[N], lastY = new float[N], lastZ = new float[N];
+    /** Set for a capsule the claw let go of over the chute: only those may fall in. */
+    private final boolean[] dropping = new boolean[N];
 
     // The claw, as set by the block entity before each step.
     private boolean clawSolid;
     private float clawX, clawY, clawZ, clawVX, clawVY, clawVZ;
-    private final float[][] prongPts = new float[6][3];
+    private final float[][] prongPts = new float[9][3];
+    private final float[] scratch = new float[6];
 
     public interface Listener {
         /** A capsule dropped to the bottom of the prize chute. It is no longer present. */
@@ -87,6 +97,7 @@ public final class CapsulePhysics {
 
     public void place(int i, float px, float py, float pz) {
         present[i] = true;
+        dropping[i] = false;
         x[i] = px;
         y[i] = py;
         z[i] = pz;
@@ -106,6 +117,7 @@ public final class CapsulePhysics {
             vx[held] = clawVX;
             vy[held] = clawVY;
             vz[held] = clawVZ;
+            dropping[held] = ClawLayout.overChute(x[held], z[held]);
             held = -1;
             wake();
         }
@@ -124,32 +136,56 @@ public final class CapsulePhysics {
         clawVX = vcx;
         clawVY = vcy;
         clawVZ = vcz;
-        float a = (float) Math.toRadians(ClawLayout.prongAngle(grip));
         for (int k = 0; k < 3; k++) {
+            ClawLayout.prongPoints(k, grip, scratch);
             float th = (float) Math.toRadians(k * 120f + 30f);
-            for (int h = 0; h < 2; h++) {
-                float len = ClawLayout.PRONG_LEN * (h == 0 ? 1f : 0.55f);
-                float r = ClawLayout.PRONG_HINGE + len * (float) Math.sin(a);
-                float[] p = prongPts[k * 2 + h];
-                p[0] = cx + r * (float) Math.sin(th);
-                p[1] = cy - ClawLayout.HEAD_BOTTOM - len * (float) Math.cos(a);
-                p[2] = cz + r * (float) Math.cos(th);
-            }
+            float hx = ClawLayout.PRONG_HINGE * (float) Math.sin(th), hz = ClawLayout.PRONG_HINGE * (float) Math.cos(th);
+            set(prongPts[k * 3], cx + (hx + scratch[0]) / 2, cy + (-ClawLayout.HEAD_BOTTOM + scratch[1]) / 2, cz + (hz + scratch[2]) / 2);
+            set(prongPts[k * 3 + 1], cx + scratch[0], cy + scratch[1], cz + scratch[2]);
+            set(prongPts[k * 3 + 2], cx + scratch[3], cy + scratch[4], cz + scratch[5]);
         }
-        if (moved && solid) wake();
+        // Moving the claw only stirs the pile if it reaches down to the topmost capsule.
+        if (moved && solid && !awake && reaches(cy)) wake();
     }
 
-    /** World position (local coords) of the tip of prong {@code k} (0..2), as last set by {@link #setClaw}. */
-    public float[] prongTip(int k) {
-        return prongPts[k * 2];
+    private boolean reaches(float cy) {
+        float lowest = cy - ClawLayout.HEAD_BOTTOM - ClawLayout.PRONG_LEN - 0.03f;
+        for (int i = 0; i < N; i++) {
+            if (present[i] && y[i] + R > lowest) return true;
+        }
+        return false;
     }
 
-    /** Moves the held capsule to where the claw holds it, easing in over a few ticks. */
+    private static void set(float[] p, float x, float y, float z) {
+        p[0] = x;
+        p[1] = y;
+        p[2] = z;
+    }
+
+    private int carried = -1;
+    private float carryOX, carryOY, carryOZ;
+
+    /**
+     * Moves the held capsule to where the claw holds it. The gap left when it was first caught closes over
+     * a few ticks, but the capsule moves with the claw from the start, so it never trails behind.
+     */
     public void carry(float tx, float ty, float tz, float ease) {
-        if (held < 0) return;
-        x[held] += (tx - x[held]) * ease;
-        y[held] += (ty - y[held]) * ease;
-        z[held] += (tz - z[held]) * ease;
+        if (held < 0) {
+            carried = -1;
+            return;
+        }
+        if (carried != held) {
+            carried = held;
+            carryOX = x[held] - tx;
+            carryOY = y[held] - ty;
+            carryOZ = z[held] - tz;
+        }
+        carryOX *= 1 - ease;
+        carryOY *= 1 - ease;
+        carryOZ *= 1 - ease;
+        x[held] = tx + carryOX;
+        y[held] = ty + carryOY;
+        z[held] = tz + carryOZ;
         vx[held] = clawVX;
         vy[held] = clawVY;
         vz[held] = clawVZ;
@@ -160,6 +196,11 @@ public final class CapsulePhysics {
         float dt = 1f / SUBSTEPS;
         float maxSpeed = 0;
         float loudest = 0;
+        for (int i = 0; i < N; i++) {
+            lastX[i] = x[i];
+            lastY[i] = y[i];
+            lastZ[i] = z[i];
+        }
         for (int s = 0; s < SUBSTEPS; s++) {
             for (int i = 0; i < N; i++) {
                 if (!present[i] || i == held) continue;
@@ -201,10 +242,12 @@ public final class CapsulePhysics {
         }
         for (int i = 0; i < N; i++) {
             if (!present[i] || i == held) continue;
-            float sp = Math.abs(vx[i]) + Math.abs(vy[i]) + Math.abs(vz[i]);
+            // Judge by how far it actually moved: a capsule wedged in the pile can keep a small velocity
+            // that the contacts cancel every step without it going anywhere.
+            float sp = Math.abs(x[i] - lastX[i]) + Math.abs(y[i] - lastY[i]) + Math.abs(z[i] - lastZ[i]);
             maxSpeed = Math.max(maxSpeed, sp);
             // A capsule that has nearly stopped settles completely instead of jittering forever.
-            if (resting[i] && sp < SLEEP_SPEED) vx[i] = vy[i] = vz[i] = 0;
+            if (sp < SLEEP_SPEED) vx[i] = vy[i] = vz[i] = 0;
         }
         if (loudest > 0.05f) listener.onClack(Math.min(1f, loudest * 4f));
         if (maxSpeed < SLEEP_SPEED && held < 0) {
@@ -216,9 +259,13 @@ public final class CapsulePhysics {
 
     /** Returns the impact speed, for sounds. */
     private float collidePair(int i, int j) {
-        float dx = x[j] - x[i], dy = y[j] - y[i], dz = z[j] - z[i];
-        float d2 = dx * dx + dy * dy + dz * dz;
         float min = 2 * R;
+        float dx = x[j] - x[i];
+        if (dx >= min || dx <= -min) return 0; // cheap early out: most pairs are far apart
+        float dz = z[j] - z[i];
+        if (dz >= min || dz <= -min) return 0;
+        float dy = y[j] - y[i];
+        float d2 = dx * dx + dy * dy + dz * dz;
         if (d2 >= min * min || d2 < 1e-10f) return 0;
         float d = (float) Math.sqrt(d2);
         float nx = dx / d, ny = dy / d, nz = dz / d;
@@ -235,9 +282,20 @@ public final class CapsulePhysics {
         if (ny > 0.5f) resting[j] = true;
         if (ny < -0.5f) resting[i] = true;
 
-        float rel = (vx[j] - vx[i]) * nx + (vy[j] - vy[i]) * ny + (vz[j] - vz[i]) * nz;
+        float rvx = vx[j] - vx[i], rvy = vy[j] - vy[i], rvz = vz[j] - vz[i];
+        float rel = rvx * nx + rvy * ny + rvz * nz;
+        // Friction: damp the sliding part of the relative motion so stacked capsules stay put.
+        float tx = rvx - rel * nx, ty = rvy - rel * ny, tz = rvz - rel * nz;
+        float f = 1 - BALL_FRICTION;
+        vx[i] += tx * f * wi;
+        vy[i] += ty * f * wi;
+        vz[i] += tz * f * wi;
+        vx[j] -= tx * f * wj;
+        vy[j] -= ty * f * wj;
+        vz[j] -= tz * f * wj;
         if (rel >= 0) return 0;
-        float imp = -(1 + BOUNCE_BALL) * rel;
+        // Gentle contacts don't bounce, so a resting pile goes quiet instead of buzzing.
+        float imp = -(1 + (rel < -BOUNCE_MIN ? BOUNCE_BALL : 0)) * rel;
         vx[i] -= nx * imp * wi;
         vy[i] -= ny * imp * wi;
         vz[i] -= nz * imp * wi;
@@ -255,8 +313,12 @@ public final class CapsulePhysics {
         if (z[i] < ClawLayout.WALL_MIN + R) { z[i] = ClawLayout.WALL_MIN + R; impact = Math.max(impact, bounce(i, 0, 0, 1)); }
         if (z[i] > ClawLayout.WALL_MAX - R) { z[i] = ClawLayout.WALL_MAX - R; impact = Math.max(impact, bounce(i, 0, 0, -1)); }
         if (y[i] > ClawLayout.CEILING_Y - R) { y[i] = ClawLayout.CEILING_Y - R; impact = Math.max(impact, bounce(i, 0, -1, 0)); }
-        for (float[] b : SOLIDS) {
-            float qx = clamp(x[i], b[0], b[3]), qy = clamp(y[i], b[1], b[4]), qz = clamp(z[i], b[2], b[5]);
+        for (int s = 0; s < SOLIDS.length; s++) {
+            float[] b = SOLIDS[s];
+            // The chute guard stands to the ceiling for capsules in the pile, so a tall pile can't spill a
+            // free prize into the chute; only a capsule the claw dropped over the chute goes in.
+            float top = s >= GUARD_START && !dropping[i] ? ClawLayout.CEILING_Y : b[4];
+            float qx = clamp(x[i], b[0], b[3]), qy = clamp(y[i], b[1], top), qz = clamp(z[i], b[2], b[5]);
             float dx = x[i] - qx, dy = y[i] - qy, dz = z[i] - qz;
             float d2 = dx * dx + dy * dy + dz * dz;
             if (d2 >= R * R) continue;
@@ -271,7 +333,7 @@ public final class CapsulePhysics {
                 nx = 0;
                 ny = 1;
                 nz = 0;
-                pen = b[4] - y[i] + R;
+                pen = top - y[i] + R;
             }
             x[i] += nx * pen;
             y[i] += ny * pen;
@@ -285,7 +347,7 @@ public final class CapsulePhysics {
         if (ny > 0.5f) resting[i] = true;
         float vn = vx[i] * nx + vy[i] * ny + vz[i] * nz;
         if (vn >= 0) return 0;
-        float k = (1 + BOUNCE_WALL) * vn;
+        float k = (1 + (vn < -BOUNCE_MIN ? BOUNCE_WALL : 0)) * vn;
         vx[i] -= k * nx;
         vy[i] -= k * ny;
         vz[i] -= k * nz;
@@ -296,8 +358,35 @@ public final class CapsulePhysics {
     private void collideClaw(int i) {
         // A capsule already cradled inside the claw is left alone; the game decides whether it's held.
         if (inCage(i, clawX, clawY, clawZ)) return;
-        pushFrom(i, clawX, clawY + 0.045f, clawZ, 0.06f);
+        pushFromHead(i);
         for (float[] p : prongPts) pushFrom(i, p[0], p[1], p[2], 0.022f);
+    }
+
+    /** The head is a short upright cylinder: radius HEAD_R, from its flat underside up past the cable. */
+    private void pushFromHead(int i) {
+        float bottom = clawY - ClawLayout.HEAD_BOTTOM, top = clawY + 0.09f;
+        float dx = x[i] - clawX, dz = z[i] - clawZ;
+        float hd = (float) Math.sqrt(dx * dx + dz * dz);
+        float qy = clamp(y[i], bottom, top);
+        float qd = Math.min(hd, HEAD_R);
+        float qx = hd > 1e-6f ? clawX + dx / hd * qd : clawX, qz = hd > 1e-6f ? clawZ + dz / hd * qd : clawZ;
+        float ex = x[i] - qx, ey = y[i] - qy, ez = z[i] - qz;
+        float d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 >= R * R) return;
+        float d = (float) Math.sqrt(d2);
+        float nx, ny, nz;
+        if (d < 1e-6f) { nx = 0; ny = -1; nz = 0; } else { nx = ex / d; ny = ey / d; nz = ez / d; }
+        float pen = R - d;
+        x[i] += nx * pen;
+        y[i] += ny * pen;
+        z[i] += nz * pen;
+        float rel = (vx[i] - clawVX) * nx + (vy[i] - clawVY) * ny + (vz[i] - clawVZ) * nz;
+        if (rel < 0) {
+            float k = (1 + BOUNCE_WALL) * rel;
+            vx[i] -= k * nx;
+            vy[i] -= k * ny;
+            vz[i] -= k * nz;
+        }
     }
 
     private void pushFrom(int i, float px, float py, float pz, float radius) {
@@ -325,33 +414,36 @@ public final class CapsulePhysics {
     /** True if the claw, with its head at height {@code cy}, would hit the floor, the guard or a capsule. */
     public boolean clawBlockedAt(float cx, float cy, float cz, float grip) {
         float headBottom = cy - ClawLayout.HEAD_BOTTOM;
-        float a = (float) Math.toRadians(ClawLayout.prongAngle(grip));
-        float r = ClawLayout.PRONG_HINGE + ClawLayout.PRONG_LEN * (float) Math.sin(a);
-        float tipY = headBottom - ClawLayout.PRONG_LEN * (float) Math.cos(a);
+        float[] pts = scratch;
         for (int k = 0; k < 3; k++) {
-            float th = (float) Math.toRadians(k * 120f + 30f);
-            float tx = cx + r * (float) Math.sin(th), tz = cz + r * (float) Math.cos(th);
-            if (inSolid(tx, tipY, tz, 0.01f)) return true;
-            for (int i = 0; i < N; i++) {
-                if (!present[i] || i == held) continue;
-                // a prong landing on top of a capsule
-                float hd = (float) Math.hypot(x[i] - tx, z[i] - tz);
-                if (hd < R * 0.55f && tipY < y[i] + R * 0.85f && tipY > y[i]) return true;
+            ClawLayout.prongPoints(k, grip, pts);
+            for (int p = 0; p < 2; p++) {
+                float px = cx + pts[p * 3], py = cy + pts[p * 3 + 1], pz = cz + pts[p * 3 + 2];
+                if (inSolid(px, py, pz, 0.01f)) return true;
+                for (int i = 0; i < N; i++) {
+                    if (!present[i] || i == held) continue;
+                    // A prong elbow or tip landing squarely on top of a capsule. A glancing touch doesn't
+                    // count: the prong slides off the round side and pushes the capsule over instead.
+                    float hx = x[i] - px, hz = z[i] - pz;
+                    if (hx * hx + hz * hz < PRONG_REST * PRONG_REST && py < y[i] + R && py > y[i] + R * 0.6f) return true;
+                }
             }
         }
         for (int i = 0; i < N; i++) {
             if (!present[i] || i == held) continue;
-            // the head coming down on a capsule
-            // the flat bottom of the head (radius HEAD_R) coming down on a capsule
+            // the flat bottom of the head coming down on a capsule
             float hd = (float) Math.hypot(x[i] - cx, z[i] - cz);
             float edge = Math.max(0, hd - HEAD_R);
-            if (edge < R && headBottom < y[i] + (float) Math.sqrt(R * R - edge * edge)) return true;
+            // Only a capsule mostly under the head stops it; one caught on the rim gets shoved aside.
+            if (edge < R * 0.7f && headBottom < y[i] + (float) Math.sqrt(R * R - edge * edge)) return true;
         }
         return false;
     }
 
     /** Horizontal reach of the claw's cage: a capsule centered closer than this can be grabbed. */
-    public static final float CAGE_R = 0.13f;
+    public static final float CAGE_R = 0.15f;
+    /** How close to straight above a capsule's center a prong must come down to rest on it. */
+    private static final float PRONG_REST = R * 0.35f;
 
     private boolean inCage(int i, float cx, float cy, float cz) {
         float headBottom = cy - ClawLayout.HEAD_BOTTOM;

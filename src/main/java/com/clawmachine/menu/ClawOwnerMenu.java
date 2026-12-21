@@ -16,15 +16,17 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Owner view: load prizes into the 15 capsules, set the price, take out earnings and tune the grab chance.
- * Slots: 0-26 prizes, 27 price, 28-36 earnings, 37-72 player inventory.
+ * Owner view: load prizes into the capsules (two pages of 27), set the price, take out earnings, tune the
+ * grab chance and pick a color scheme.
+ * Slots: 0-53 prizes, 54 price, 55-63 earnings, 64-99 player inventory.
  */
 public class ClawOwnerMenu extends AbstractContainerMenu {
     public static final int PRICE_SLOT = ClawLayout.PRIZE_SLOTS;
     public static final int EARNINGS_START = PRICE_SLOT + 1;
     public static final int MACHINE_END = EARNINGS_START + ClawLayout.EARNINGS_SLOTS;
 
-    public static final int BTN_MINUS_5 = 0, BTN_PLUS_5 = 1, BTN_MINUS_1 = 2, BTN_PLUS_1 = 3, BTN_INFINITE = 4;
+    public static final int BTN_MINUS_5 = 0, BTN_PLUS_5 = 1, BTN_MINUS_1 = 2, BTN_PLUS_1 = 3, BTN_INFINITE = 4, BTN_THEME_NEXT = 5,
+            BTN_THEME_PREV = 6;
     private static final int COLUMNS = 9;
 
     @Nullable
@@ -34,7 +36,7 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
     // client
     public ClawOwnerMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, null, new SimpleContainer(ClawLayout.PRIZE_SLOTS), new SimpleContainer(1),
-                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(6));
+                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(7));
         buf.readBlockPos();
     }
 
@@ -49,15 +51,22 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
         this.be = be;
         this.data = data;
 
-        // Menu slot i == capsule i.
+        // Menu slot i == capsule i. Both pages sit in the same spot; only the shown page is active.
         for (int i = 0; i < ClawLayout.PRIZE_SLOTS; i++) {
-            addSlot(new Slot(prizes, i, 8 + (i % COLUMNS) * 18, 28 + (i / COLUMNS) * 18));
+            int onPage = i % ClawLayout.PAGE_SIZE;
+            int page = i / ClawLayout.PAGE_SIZE;
+            addSlot(new Slot(prizes, i, 8 + (onPage % COLUMNS) * 18, 28 + (onPage / COLUMNS) * 18) {
+                @Override
+                public boolean isActive() {
+                    return ClawOwnerMenu.this.be != null || page == ClawOwnerMenu.this.page;
+                }
+            });
         }
 
         addSlot(new Slot(price, 0, 8, 100));
 
         for (int i = 0; i < ClawLayout.EARNINGS_SLOTS; i++) {
-            addSlot(new Slot(earnings, i, 8 + i * 18, 134) {
+            addSlot(new Slot(earnings, i, 8 + i * 18, 146) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return false;
@@ -67,13 +76,24 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
 
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
-                addSlot(new Slot(inv, c + r * 9 + 9, 8 + c * 18, 166 + r * 18));
+                addSlot(new Slot(inv, c + r * 9 + 9, 8 + c * 18, 178 + r * 18));
             }
         }
         for (int c = 0; c < 9; c++) {
-            addSlot(new Slot(inv, c, 8 + c * 18, 224));
+            addSlot(new Slot(inv, c, 8 + c * 18, 236));
         }
         addDataSlots(data);
+    }
+
+    /** Shown page of prize slots. Client only; the server keeps every slot usable. */
+    public int page;
+
+    public static int pages() {
+        return (ClawLayout.PRIZE_SLOTS + ClawLayout.PAGE_SIZE - 1) / ClawLayout.PAGE_SIZE;
+    }
+
+    public int getTheme() {
+        return data.get(6);
     }
 
     public int getWinChance() {
@@ -102,6 +122,10 @@ public class ClawOwnerMenu extends AbstractContainerMenu {
         if (id == BTN_INFINITE) {
             if (!isAdmin()) return false;
             data.set(3, isInfinite() ? 0 : 1);
+            return true;
+        }
+        if (id == BTN_THEME_NEXT || id == BTN_THEME_PREV) {
+            data.set(6, getTheme() + (id == BTN_THEME_NEXT ? 1 : -1));
             return true;
         }
         int delta = switch (id) {

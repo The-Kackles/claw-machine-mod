@@ -13,7 +13,9 @@ import net.minecraft.world.phys.Vec3;
  * front face (2). The master block is the front-left-bottom block of the machine.
  */
 public final class ClawLayout {
-    public static final int PRIZE_SLOTS = 27;
+    public static final int PRIZE_SLOTS = 54;
+    /** The setup screen shows the prize slots one page at a time. */
+    public static final int PAGE_SIZE = 27;
     public static final int EARNINGS_SLOTS = 9;
 
     // ---- play field --------------------------------------------------------
@@ -27,25 +29,41 @@ public final class ClawLayout {
     /** The prize chute: an open hole in the front-left corner of the floor. */
     public static final float CHUTE_X0 = WALL_MIN, CHUTE_X1 = 0.56f, CHUTE_Z0 = 1.44f, CHUTE_Z1 = WALL_MAX;
     /** Height of the acrylic guard around the chute, above the floor. */
-    public static final float CHUTE_GUARD_H = 0.2f;
+    public static final float CHUTE_GUARD_H = 0.28f;
     public static final float CHUTE_GUARD_T = 0.02f;
     /** Bottom of the chute shaft, inside the cabinet. A capsule that reaches it has been won. */
     public static final float SHAFT_BOTTOM_Y = 0.42f;
 
-    public static final float CAPSULE_R = 0.16f;
+    public static final float CAPSULE_R = 0.14f;
 
     // ---- claw ----------------------------------------------------------------
 
     /** Claw head height when parked at the top. */
-    public static final float CLAW_TOP_Y = 1.5f;
+    public static final float CLAW_TOP_Y = 1.53f;
     /** Distance from the claw head center down to the prong hinges. */
     public static final float HEAD_BOTTOM = 0.02f;
-    /** Length of a prong. */
+    /** Length of a prong (both segments). */
     public static final float PRONG_LEN = 0.3f;
+    /** Share of the prong length taken by the upper segment; the rest curls inward below the elbow. */
+    public static final float PRONG_SPLIT = 0.55f;
+    /** How far the lower segment bends inward at the elbow, in degrees. */
+    public static final float PRONG_BEND_DEG = 70f;
     /** Horizontal distance from the claw's center line to each prong hinge. */
-    public static final float PRONG_HINGE = 0.06f;
-    /** Prong angle from vertical, fully open and fully closed. */
-    public static final float PRONG_OPEN_DEG = 46f, PRONG_CLOSED_DEG = 8f;
+    public static final float PRONG_HINGE = 0.07f;
+    /** Radius of the claw head (its flat underside). */
+    public static final float HEAD_R = 0.078f;
+    /** Upper-segment angle from vertical, fully open and fully closed (empty). */
+    public static final float PRONG_OPEN_DEG = 60f, PRONG_CLOSED_DEG = 20f;
+    /**
+     * Grip at which the prongs rest snugly around a held capsule (the upper segment at ~44 degrees,
+     * the curled tips under the capsule). Worked out so the prongs touch the capsule without passing
+     * through it.
+     */
+    public static final float HOLD_GRIP = 0.4f;
+    /** A held capsule hangs this far below the bottom of the claw head (center = head bottom - R - gap). */
+    public static final float HOLD_GAP = 0.01f;
+    /** Grip at which the closing prongs check for a capsule between them. */
+    public static final float TAKE_GRIP = 0.3f;
 
     public static final float MIN_XZ = 0.2f, MAX_XZ = 1.8f;
     /** The claw parks above the prize chute. */
@@ -65,6 +83,29 @@ public final class ClawLayout {
     /** Prong angle (degrees from vertical) for a grip of 0 (open) to 1 (closed). */
     public static float prongAngle(float grip) {
         return PRONG_OPEN_DEG + (PRONG_CLOSED_DEG - PRONG_OPEN_DEG) * grip;
+    }
+
+    /**
+     * Offsets of prong {@code k}'s elbow and tip from the head center, in local machine axes, written
+     * into {@code out} as {elbowX, elbowY, elbowZ, tipX, tipY, tipZ}. Shared by the physics and the
+     * renderer so what you see is what collides.
+     */
+    public static void prongPoints(int k, float grip, float[] out) {
+        float a = (float) Math.toRadians(prongAngle(grip));
+        float b = a - (float) Math.toRadians(PRONG_BEND_DEG);
+        float th = (float) Math.toRadians(k * 120f + 30f);
+        float upper = PRONG_LEN * PRONG_SPLIT, lower = PRONG_LEN - upper;
+        float er = PRONG_HINGE + upper * (float) Math.sin(a);
+        float ey = -HEAD_BOTTOM - upper * (float) Math.cos(a);
+        float tr = er + lower * (float) Math.sin(b);
+        float ty = ey - lower * (float) Math.cos(b);
+        float s = (float) Math.sin(th), c = (float) Math.cos(th);
+        out[0] = er * s;
+        out[1] = ey;
+        out[2] = er * c;
+        out[3] = tr * s;
+        out[4] = ty;
+        out[5] = tr * c;
     }
 
     /** True if a point (x, z) is over the chute hole. */
