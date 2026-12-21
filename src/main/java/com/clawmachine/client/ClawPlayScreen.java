@@ -3,7 +3,8 @@ package com.clawmachine.client;
 import com.clawmachine.menu.ClawPlayMenu;
 import com.clawmachine.network.ClawInputPayload;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -13,13 +14,44 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The "controls" overlay while playing. It draws no background so the player keeps watching the
  * machine in the world; it only reads the joystick keys and shows a small panel.
+ *
+ * <p>It is a plain screen rather than an inventory screen, so item-list mods such as JEI, REI and EMI
+ * don't open their overlays over the game.
  */
-public class ClawPlayScreen extends AbstractContainerScreen<ClawPlayMenu> {
+public class ClawPlayScreen extends Screen implements MenuAccess<ClawPlayMenu> {
+    private final ClawPlayMenu menu;
     private boolean left, right, forward, back;
     private int sentX, sentZ;
 
     public ClawPlayScreen(ClawPlayMenu menu, Inventory inv, Component title) {
-        super(menu, inv, title);
+        super(title);
+        this.menu = menu;
+    }
+
+    @Override
+    public ClawPlayMenu getMenu() {
+        return menu;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (minecraft != null && minecraft.player != null && (!minecraft.player.isAlive() || minecraft.player.isRemoved())) {
+            minecraft.player.closeContainer();
+        }
+    }
+
+    /** Closing the screen ends the turn on the server, like closing any container. */
+    @Override
+    public void onClose() {
+        if (minecraft != null && minecraft.player != null) minecraft.player.closeContainer();
+        super.onClose();
+    }
+
+    @Override
+    public void removed() {
+        if (minecraft != null && minecraft.player != null) menu.removed(minecraft.player);
+        super.removed();
     }
 
     @Override
@@ -32,6 +64,10 @@ public class ClawPlayScreen extends AbstractContainerScreen<ClawPlayMenu> {
         if (setKey(key, true)) return true;
         if (key == GLFW.GLFW_KEY_SPACE || key == GLFW.GLFW_KEY_ENTER) {
             send(true);
+            return true;
+        }
+        if (minecraft != null && minecraft.options.keyInventory.matches(key, scan)) {
+            onClose();
             return true;
         }
         return super.keyPressed(key, scan, mods);
@@ -70,14 +106,6 @@ public class ClawPlayScreen extends AbstractContainerScreen<ClawPlayMenu> {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // Keep the world visible.
-    }
-
-    @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
-    }
-
-    @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
     }
 
     @Override
