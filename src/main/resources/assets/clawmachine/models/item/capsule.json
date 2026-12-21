@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "clawmachine:item/capsule_top",
+    "layer1": "clawmachine:item/capsule_bottom"
+  }
+}

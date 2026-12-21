@@ -1,0 +1,137 @@
+package com.clawmachine.menu;
+
+import com.clawmachine.ClawLayout;
+import com.clawmachine.ModRegistry;
+import com.clawmachine.block.ClawMachineBlockEntity;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Owner view: load prizes into the 15 capsules, set the price, take out earnings and tune the grab chance.
+ * Slots: 0-14 prizes, 15 price, 16-24 earnings, 25-60 player inventory.
+ */
+public class ClawOwnerMenu extends AbstractContainerMenu {
+    public static final int PRICE_SLOT = ClawLayout.PRIZE_SLOTS;
+    public static final int EARNINGS_START = PRICE_SLOT + 1;
+    public static final int MACHINE_END = EARNINGS_START + ClawLayout.EARNINGS_SLOTS;
+
+    public static final int BTN_MINUS_5 = 0, BTN_PLUS_5 = 1, BTN_MINUS_1 = 2, BTN_PLUS_1 = 3, BTN_INFINITE = 4;
+    private static final int COLUMNS = 5;
+
+    @Nullable
+    private final ClawMachineBlockEntity be;
+    private final ContainerData data;
+
+    // client
+    public ClawOwnerMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
+        this(id, inv, null, new SimpleContainer(ClawLayout.PRIZE_SLOTS), new SimpleContainer(1),
+                new SimpleContainer(ClawLayout.EARNINGS_SLOTS), new SimpleContainerData(5));
+        buf.readBlockPos();
+    }
+
+    // server
+    public ClawOwnerMenu(int id, Inventory inv, ClawMachineBlockEntity be) {
+        this(id, inv, be, be.prizes, be.price, be.earnings, be.data);
+    }
+
+    private ClawOwnerMenu(int id, Inventory inv, @Nullable ClawMachineBlockEntity be,
+                          Container prizes, Container price, Container earnings, ContainerData data) {
+        super(ModRegistry.OWNER_MENU.get(), id);
+        this.be = be;
+        this.data = data;
+
+        // Menu slot i == capsule i.
+        for (int i = 0; i < ClawLayout.PRIZE_SLOTS; i++) {
+            addSlot(new Slot(prizes, i, 8 + (i % COLUMNS) * 18, 30 + (i / COLUMNS) * 18));
+        }
+
+        addSlot(new Slot(price, 0, 134, 30));
+
+        for (int i = 0; i < ClawLayout.EARNINGS_SLOTS; i++) {
+            addSlot(new Slot(earnings, i, 8 + i * 18, 106) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return false;
+                }
+            });
+        }
+
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 9; c++) {
+                addSlot(new Slot(inv, c + r * 9 + 9, 8 + c * 18, 140 + r * 18));
+            }
+        }
+        for (int c = 0; c < 9; c++) {
+            addSlot(new Slot(inv, c, 8 + c * 18, 198));
+        }
+        addDataSlots(data);
+    }
+
+    public int getWinChance() {
+        return data.get(0);
+    }
+
+    public int getPlays() {
+        return data.get(1);
+    }
+
+    public int getWins() {
+        return data.get(2);
+    }
+
+    public boolean isInfinite() {
+        return data.get(3) != 0;
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (id == BTN_INFINITE) {
+            data.set(3, isInfinite() ? 0 : 1);
+            return true;
+        }
+        int delta = switch (id) {
+            case BTN_MINUS_5 -> -5;
+            case BTN_PLUS_5 -> 5;
+            case BTN_MINUS_1 -> -1;
+            case BTN_PLUS_1 -> 1;
+            default -> 0;
+        };
+        if (delta == 0) return false;
+        data.set(0, data.get(0) + delta);
+        return true;
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        Slot slot = slots.get(index);
+        if (!slot.hasItem()) return ItemStack.EMPTY;
+        ItemStack stack = slot.getItem();
+        ItemStack original = stack.copy();
+        if (index < MACHINE_END) {
+            if (!moveItemStackTo(stack, MACHINE_END, slots.size(), true)) return ItemStack.EMPTY;
+        } else {
+            // player inventory -> empty capsule slots (one stack per capsule)
+            if (!moveItemStackTo(stack, 0, ClawLayout.PRIZE_SLOTS, false)) return ItemStack.EMPTY;
+        }
+        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
+        else slot.setChanged();
+        if (stack.getCount() == original.getCount()) return ItemStack.EMPTY;
+        slot.onTake(player, stack);
+        return original;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return be == null || (stillValid(net.minecraft.world.inventory.ContainerLevelAccess.create(be.getLevel(), be.getBlockPos()),
+                player, ModRegistry.CLAW_MACHINE.get()) && be.isOwner(player));
+    }
+}
